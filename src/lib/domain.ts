@@ -25,6 +25,7 @@ export interface Item {
   priceHistory: { date: string; price: number }[];
   views: number; favorites: number;
   createdAt: string; updatedAt: string;
+  bordy?: { status: 'sending' | 'sent' | 'received' | 'error'; at?: string; error?: string };
 }
 
 export type SaleStatus = 'a_envoyer' | 'envoye' | 'livre' | 'paye';

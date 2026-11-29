@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
+import { POST as bordyPost } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, 'dist');
@@ -17,6 +18,7 @@ const MAX_BODY = 5_000_000;
 const API = {
   '/api/ai': { GET: aiGet, POST: aiPost },
   '/api/shop': { GET: shopGet, POST: shopPost },
+  '/api/bordy': { POST: bordyPost },
 };
 
 const MIME = {
@@ -166,7 +168,7 @@ const server = http.createServer(async (req, res) => {
         await sendWebResponse(await handleAuth(webReq), res);
         return;
       }
-      const needAuth = pathname === '/api/ai' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD');
+      const needAuth = pathname === '/api/ai' || pathname === '/api/bordy' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD');
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {

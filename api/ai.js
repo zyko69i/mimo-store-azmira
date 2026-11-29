@@ -14,6 +14,67 @@ function provider(request) {
   return null;
 }
 
+function visionProvider(request) {
+  const p = provider(request);
+  if (!p) return null;
+  if (p.name === 'Agnes AI') return { ...p, model: process.env.AGNES_VISION_MODEL || p.model || 'agnes-3.0-flash', vision: true };
+  if (p.name === 'OpenAI') return { ...p, model: process.env.OPENAI_VISION_MODEL || process.env.OPENAI_MODEL || 'gpt-4.1-mini', vision: true };
+  if (p.name === 'Vercel AI Gateway') return { ...p, model: process.env.AI_GATEWAY_VISION_MODEL || p.model, vision: true };
+  if (p.name === 'Groq' && process.env.GROQ_VISION_MODEL) return { ...p, model: process.env.GROQ_VISION_MODEL, vision: true };
+  return { ...p, vision: false };
+}
+
+const CATEGORIES = [
+  'Femme — hauts', 'Femme — bas', 'Femme — robes', 'Homme — hauts', 'Homme — bas', 'Vestes & manteaux', 'Enfant', 'Bébé', 'Chaussures', 'Sacs & bagagerie', 'Accessoires', 'Bijoux & montres', 'Sport',
+  'Déco', 'Cuisine', 'Livres', 'Jeux & jouets', 'Puériculture',
+  'Téléphonie', 'Audio', 'Informatique', 'Jeux vidéo',
+  'Outils voiture', 'Pièces auto', 'Pièces scooter / moto', 'Équipement moto',
+  'Outillage', 'Jardin', 'Autre',
+];
+const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
+const WEIGHTS = ['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'];
+const LOT_LINE = 'Lot possible, prix dégressif.';
+
+function pickClosest(value, allowed) {
+  const v = String(value || '').trim();
+  if (!v) return '';
+  const exact = allowed.find((a) => a.toLowerCase() === v.toLowerCase());
+  if (exact) return exact;
+  const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const nv = norm(v);
+  const hit = allowed.find((a) => norm(a).includes(nv) || nv.includes(norm(a)));
+  return hit || '';
+}
+
+function ensureLotLine(text) {
+  let t = clean(text, 1500);
+  if (!t) return LOT_LINE;
+  if (!/lot possible,\s*prix d[ée]gressif\.?/i.test(t)) t = t.replace(/\s+$/, '') + (t.endsWith('.') ? ' ' : '. ') + LOT_LINE;
+  return t;
+}
+
+function normalizeFiche(data) {
+  const category = pickClosest(data.category, CATEGORIES) || 'Autre';
+  const condition = pickClosest(data.condition, CONDITIONS);
+  const weight = pickClosest(data.weight, WEIGHTS);
+  const price = Math.max(0, Math.round((+data.price || 0) * 2) / 2);
+  const floor = Math.max(0, Math.round((+data.floorPrice || price * 0.7) * 2) / 2);
+  return {
+    title: clean(data.title, 90),
+    brand: clean(data.brand, 60),
+    category,
+    size: clean(data.size, 30),
+    color: clean(data.color, 40),
+    material: clean(data.material, 80),
+    condition,
+    details: clean(data.details, 800),
+    description: ensureLotLine(data.description || data.details),
+    price,
+    floorPrice: floor,
+    weight,
+  };
+}
+
 const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter).
 Tu parles français, avec un ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
 Règles :
@@ -71,8 +132,8 @@ function parseJson(text) {
 }
 
 export async function GET(request) {
-  const p = provider(request);
-  return json(200, { ok: !!p, provider: p?.name || null, model: p?.model || null });
+  const p = visionProvider(request) || provider(request);
+  return json(200, { ok: !!p, provider: p?.name || null, model: p?.model || null, vision: !!(p && p.vision) });
 }
 
 export async function POST(request) {
@@ -110,6 +171,41 @@ export async function POST(request) {
       const data = parseJson(text);
       if (!data || !Number.isFinite(+data.price)) return json(502, { error: "L'estimation n'a pas pu être lue, réessaie." });
       return json(200, { price: Math.round(+data.price), low: Math.round(+data.low || +data.price * 0.8), high: Math.round(+data.high || +data.price * 1.2), reason: clean(data.reason, 400), provider: p.name });
+    }
+    if (action === 'analyze') {
+      const vp = visionProvider(request);
+      if (!vp) return json(503, { error: "Aucune IA n'est configurée." });
+      if (!vp.vision) return json(503, { error: "Le fournisseur IA actuel n'accepte pas les photos. Ajoute OPENAI_API_KEY (modèle vision) ou une clé Agnès." });
+      const payload = await readJson(request, 4_000_000);
+      const images = (Array.isArray(payload.images) ? payload.images : []).slice(0, 6);
+      const content = [];
+      content.push({ type: 'text', text: `Analyse ces photos d'un article d'occasion à revendre en France (dont éventuellement une photo d'étiquette). Lis l'étiquette si elle est présente (marque, taille, composition). Remplis TOUS les champs. N'invente pas une marque, une taille ou une matière illisibles : laisse une chaîne vide. La description doit être courte (2 à 4 phrases maximum) et se terminer exactement par « ${LOT_LINE} ».
+Catégorie, une seule valeur parmi : ${CATEGORIES.join(' | ')}.
+État, une seule valeur parmi : ${CONDITIONS.join(' | ')}.
+Poids estimé, une seule valeur parmi : ${WEIGHTS.join(' | ')} (ou vide).
+Réponds uniquement en JSON : {"title":"","brand":"","category":"","size":"","color":"","material":"","condition":"","details":"","description":"","price":0,"floorPrice":0,"weight":""}.
+Le prix est le prix de revente conseillé en euros (nombre), plancher un peu en dessous.` });
+      let n = 0;
+      for (const img of images) {
+        const role = clean(img?.role, 20) || 'photo';
+        let url = String(img?.url || img?.data || '');
+        if (url.startsWith('data:image/')) {
+          if (url.length > 1_200_000) continue;
+        } else if (/^https:\/\/\S+$/i.test(url)) {
+          url = url.slice(0, 2000);
+        } else continue;
+        content.push({ type: 'text', text: role === 'label' || role === 'etiquette' ? 'Photo d\'étiquette :' : `Photo ${n + 1} :` });
+        content.push({ type: 'image_url', image_url: { url } });
+        n += 1;
+      }
+      if (!n) return json(400, { error: 'Ajoute au moins une photo.' });
+      const text = await complete(vp, [
+        { role: 'system', content: PERSONA + '\nTu es aussi expert en lecture d\'étiquettes de vêtements et en estimation de prix d\'occasion.' },
+        { role: 'user', content },
+      ], { maxTokens: 800, temperature: 0.2, jsonMode: vp.name !== 'Agnes AI' });
+      const data = parseJson(text);
+      if (!data) return json(502, { error: "L'analyse n'a pas pu être lue, réessaie." });
+      return json(200, { ...normalizeFiche(data), provider: vp.name, model: vp.model });
     }
     return json(404, { error: 'Action IA inconnue.' });
   } catch (e) {

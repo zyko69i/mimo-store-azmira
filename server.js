@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost, DELETE as shopDelete } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
-import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
+import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_MEDIA as bordyMediaGet, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, 'dist');
@@ -20,6 +20,7 @@ const API = {
   '/api/shop': { GET: shopGet, POST: shopPost, DELETE: shopDelete },
   '/api/bordy': { POST: bordyPost },
   '/api/bordy/photo': { POST: bordyPhotoPost },
+  '/api/bordy/media': { GET: bordyMediaGet },
   '/api/bordy/status/ack': { POST: bordyAckPost },
   '/api/bordy/status': { GET: bordyStatusGet, POST: bordyStatusPost, DELETE: bordyStatusDelete },
 };

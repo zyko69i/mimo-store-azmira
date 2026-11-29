@@ -1,6 +1,7 @@
-// Envoi d'une copie de fiche à Bordy (webhook signé) + photos publiques sur Vercel Blob.
+// Envoi d'une copie de fiche à Bordy (webhook signé). Photos : déposées dans le Blob PRIVÉ et
+// servies à Bordy par un lien signé et temporaire (7 jours), puis effacées.
 import { createHmac, randomBytes } from 'node:crypto';
-import { put, list, del } from '@vercel/blob';
+import { put, get, list, del } from '@vercel/blob';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 import { getAllStatuses, setPlatformStatus, deleteStatus, ackStatuses, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
@@ -17,23 +18,52 @@ function asJpegBuffer(data) {
   throw Object.assign(new Error('Photo invalide.'), { status: 400 });
 }
 
-async function publicPhotoUrl(itemId, index, data) {
+const MEDIA_TTL = 7 * 24 * 60 * 60; // secondes
+const mediaSig = (pathname, exp) => createHmac('sha256', 'mimo-media-v1:' + secret()).update(`${pathname}.${exp}`).digest('hex').slice(0, 40);
+
+function publicOrigin(request) {
+  const env = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (env) return env;
+  try { return new URL(request.url).origin; } catch { return 'https://mimo-store.onrender.com'; }
+}
+
+async function publicPhotoUrl(request, itemId, index, data) {
   const raw = String(data || '');
   if (/^https:\/\//i.test(raw)) return raw.slice(0, 2000);
   if (!configuredBlob()) throw Object.assign(new Error('Stockage Blob indisponible pour envoyer les photos à Bordy.'), { status: 503 });
+  if (!secret()) throw Object.assign(new Error('BORDY_WEBHOOK_SECRET n’est pas configuré.'), { status: 503 });
   const buf = asJpegBuffer(raw);
   if (!buf || buf.length > 1_800_000) throw Object.assign(new Error('Photo trop lourde.'), { status: 413 });
   const safeId = String(itemId || 'fiche').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'fiche';
-  const name = `mimo-bordy/${safeId}/${Date.now()}-${index}-${randomBytes(3).toString('hex')}.jpg`;
+  const name = `mimo-bordy/${safeId}/${Date.now()}-${index}-${randomBytes(6).toString('hex')}.jpg`;
+  // Le store Vercel Blob est privé : un dépôt « public » échouait (cause de « Bordy ne reçoit rien »).
   const stored = await put(name, buf, {
-    access: 'public',
+    access: 'private',
     addRandomSuffix: false,
     allowOverwrite: true,
     contentType: 'image/jpeg',
-    cacheControlMaxAge: 60 * 60 * 24 * 30,
   });
-  if (!stored?.url) throw Object.assign(new Error('Publication de la photo impossible.'), { status: 502 });
-  return stored.url;
+  const pathname = stored?.pathname || name;
+  const exp = Math.floor(Date.now() / 1000) + MEDIA_TTL;
+  return `${publicOrigin(request)}/api/bordy/media?p=${encodeURIComponent(pathname)}&e=${exp}&s=${mediaSig(pathname, exp)}`;
+}
+
+// Lien signé pour que Bordy télécharge la photo (aucune session requise, expire au bout de 7 jours).
+export async function GET_MEDIA(request) {
+  try {
+    const url = new URL(request.url);
+    const p = url.searchParams.get('p') || '';
+    const e = +(url.searchParams.get('e') || 0);
+    const sig = url.searchParams.get('s') || '';
+    if (!secret() || !/^mimo-bordy\/[a-zA-Z0-9_\-/.]+\.jpg$/.test(p) || p.includes('..')) return json(400, { error: 'Lien invalide.' });
+    if (!e || e < Date.now() / 1000) return json(410, { error: 'Lien expiré.' });
+    if (!safeEqual(sig, mediaSig(p, e))) return json(403, { error: 'Signature invalide.' });
+    const r = await get(p, { access: 'private' });
+    if (!r || r.statusCode !== 200) return json(404, { error: 'Photo introuvable.' });
+    return new Response(r.stream, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' } });
+  } catch (err) {
+    return json(500, { error: 'Lecture de la photo impossible.' });
+  }
 }
 
 async function postOnce(rawBody, key) {
@@ -100,7 +130,7 @@ export async function POST_PHOTO(request) {
     const body = await readJson(request, 2_600_000);
     const id = clean(body.id, 40) || 'fiche';
     const index = Math.max(0, Math.min(9, Math.floor(+body.index || 0)));
-    const url = await publicPhotoUrl(id, index, body.data);
+    const url = await publicPhotoUrl(request, id, index, body.data);
     return json(200, { ok: true, url });
   } catch (e) {
     console.warn('[bordy] photo refusée:', e.status || 500, e.message);
@@ -129,7 +159,7 @@ export async function POST(request) {
     for (let i = 0; i < incoming.length; i++) {
       const raw = typeof incoming[i] === 'string' ? incoming[i] : (incoming[i]?.url || incoming[i]?.data || '');
       if (!raw) continue;
-      photos.push(await publicPhotoUrl(id || 'test', i, raw));
+      photos.push(await publicPhotoUrl(request, id || 'test', i, raw));
     }
 
     const payload = {

@@ -3,7 +3,7 @@
 // GET  /api/shop?photo=ID   → photo d'un article publié
 // POST /api/shop            → publication (clé de boutique obligatoire, générée sur l'appareil du vendeur)
 import { createHash } from 'node:crypto';
-import { put, get } from '@vercel/blob';
+import { put, get, list, del } from '@vercel/blob';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 
 const ACCESS = process.env.MIMO_BLOB_ACCESS === 'public' ? 'public' : 'private';
@@ -38,7 +38,29 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+// Données 100 % sur l'appareil : la vitrine n'est plus publiée sur le serveur.
+export async function POST() {
+  return json(410, { error: 'La vitrine en ligne est désactivée : tes données restent uniquement sur ton iPhone.' });
+}
+
+// Efface tout ce qui restait de l'ancienne vitrine (après copie confirmée sur l'appareil).
+export async function DELETE() {
+  if (!configured()) return json(200, { ok: true, removed: 0 });
+  try {
+    let removed = 0; let cursor;
+    do {
+      const page = await list({ prefix: ROOT, cursor, limit: 1000 });
+      if (page.blobs.length) { await del(page.blobs.map((b) => b.url)); removed += page.blobs.length; }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    console.log(`[local] vitrine serveur effacée : ${removed} fichier(s)`);
+    return json(200, { ok: true, removed });
+  } catch (e) {
+    return json(500, { error: 'Effacement impossible.' });
+  }
+}
+
+async function LEGACY_POST(request) {
   if (rateLimited(request, 10)) return json(429, { error: 'Trop de publications, patiente une minute.' });
   if (!configured()) return json(503, { error: 'Connecte un stockage Vercel Blob au projet pour publier la vitrine (Storage → Create → Blob).', configured: false });
   try {

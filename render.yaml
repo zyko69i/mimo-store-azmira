@@ -8,6 +8,8 @@
 #   MIMO_SESSION_SECRET — signature du cookie de session
 #   MIMO_SETUP_TOKEN — jeton unique de création du premier admin
 #   ADMIN_EMAIL — optionnel, e-mail imposé pour le premier admin
+#   BORDY_WEBHOOK_SECRET — signature des copies de fiches envoyées à Bordy
+#   BORDY_WEBHOOK_URL — optionnel (défaut : webhook Bordy)
 services:
   - type: web
     name: mimo-store

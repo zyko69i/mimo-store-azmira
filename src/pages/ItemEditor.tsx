@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
-import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft } from 'lucide-react';
+import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
 import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId } from '../lib/domain';
 import { api } from '../lib/listing';
@@ -21,6 +21,8 @@ export default function ItemEditor({ id }: { id: string }) {
   const [est, setEst] = useState<{ price: number; low: number; high: number; reason: string } | null>(null);
   const [selling, setSelling] = useState(false);
   const [qr, setQr] = useState('');
+  const [labelIdx, setLabelIdx] = useState(2);
+  const autoAnalyzed = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm(); const toast = useToast();
 
@@ -39,13 +41,92 @@ export default function ItemEditor({ id }: { id: string }) {
   const hint = offlinePriceHint(it, settings);
   const margin = it.price - it.buyPrice; const marginPct = it.price ? (margin / it.price) * 100 : 0;
 
+  const downscale = async (photoId: string, maxSide = 900, quality = 0.72) => {
+    const src = await loadPhoto(photoId);
+    if (!src) return '';
+    const blob = await (await fetch(src)).blob();
+    return fileToJpeg(blob, maxSide, quality);
+  };
+
+  const analyzePhotos = async (photoIds?: string[], preferredLabel?: number) => {
+    const ids = photoIds || it.photos;
+    if (!ids.length) { toast('Ajoute d’abord une ou plusieurs photos, dont une photo d’étiquette si tu en as une.', 'warn'); return; }
+    setBusy('analyze');
+    try {
+      const images: { data: string; role: string }[] = [];
+      const li = preferredLabel ?? (ids[labelIdx] ? labelIdx : 0);
+      for (let i = 0; i < ids.length; i++) {
+        const data = await downscale(ids[i]);
+        if (!data) continue;
+        images.push({ data, role: i === li ? 'label' : 'photo' });
+      }
+      const fiche = await api<any>('/api/ai?action=analyze', { images });
+      setIt((x) => x ? {
+        ...x,
+        title: fiche.title || x.title,
+        brand: fiche.brand || x.brand,
+        category: fiche.category || x.category,
+        size: fiche.size || x.size,
+        color: fiche.color || x.color,
+        material: fiche.material || x.material,
+        condition: fiche.condition || x.condition,
+        details: fiche.details || x.details,
+        description: fiche.description || x.description,
+        price: fiche.price || x.price,
+        floorPrice: fiche.floorPrice || x.floorPrice,
+        weight: fiche.weight || x.weight,
+      } : x);
+      setDirty(true);
+      toast('Fiche remplie à partir des photos. Vérifie et corrige si besoin.');
+    } catch (e: any) { toast(e.message || 'Analyse impossible.', 'warn'); }
+    setBusy('');
+  };
+
+  const sendToBordy = async (row: Item, event: 'fiche.created' | 'fiche.updated') => {
+    const sending = { ...row, bordy: { status: 'sending' as const, at: new Date().toISOString() } };
+    upsert('items', sending);
+    setIt((x) => (x && x.id === row.id ? { ...x, bordy: sending.bordy } : x));
+    toast('Envoyé à Bordy');
+    try {
+      const photos: string[] = [];
+      for (const id of row.photos.slice(0, 6)) {
+        const data = await downscale(id, 1200, 0.82);
+        if (data) photos.push(data);
+      }
+      await api('/api/bordy', {
+        event, id: row.id, title: row.title, description: row.description || row.details,
+        price: row.price, brand: row.brand, category: row.category, size: row.size,
+        color: row.color, material: row.material, condition: row.condition,
+        photos, createdAt: row.createdAt,
+      });
+      const received = { status: 'received' as const, at: new Date().toISOString() };
+      upsert('items', { ...sending, bordy: received });
+      setIt((x) => (x && x.id === row.id ? { ...x, bordy: received } : x));
+      toast('Bordy a reçu');
+    } catch (e: any) {
+      const err = { status: 'error' as const, at: new Date().toISOString(), error: e.message || 'Envoi impossible.' };
+      upsert('items', { ...sending, bordy: err });
+      setIt((x) => (x && x.id === row.id ? { ...x, bordy: err } : x));
+      toast(err.error, 'warn');
+    }
+  };
+
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy('photo');
     try {
       const ids: string[] = [];
       for (const f of Array.from(files).slice(0, 6 - it.photos.length)) ids.push(await savePhoto(await fileToJpeg(f)));
-      set('photos', [...it.photos, ...ids]);
+      const next = [...it.photos, ...ids];
+      set('photos', next);
+      if (it.photos.length <= 2 && next.length > 2) setLabelIdx(2);
+      if (!it.title.trim() && !autoAnalyzed.current) {
+        autoAnalyzed.current = true;
+        setBusy('');
+        if (fileRef.current) fileRef.current.value = '';
+        await analyzePhotos(next, next.length > 2 ? 2 : 0);
+        return;
+      }
     } catch { toast('Cette photo n’a pas pu être lue.', 'warn'); }
     setBusy(''); if (fileRef.current) fileRef.current.value = '';
   };
@@ -70,7 +151,10 @@ export default function ItemEditor({ id }: { id: string }) {
     const row = { ...it, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
     upsert('items', row); setDirty(false);
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
-    if (go) navigate(isNew ? '/article/' + row.id : '/stock');
+    if (go) {
+      void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created');
+      navigate(isNew ? '/article/' + row.id : '/stock');
+    }
     return true;
   };
   const del = async () => {
@@ -78,7 +162,7 @@ export default function ItemEditor({ id }: { id: string }) {
     it.photos.forEach((p) => deletePhoto(p)); remove('items', it.id); toast('Article supprimé.'); navigate('/stock');
   };
   const duplicate = () => {
-    const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), bordy: undefined };
     upsert('items', copy); toast(`Copie créée : ${copy.ref} (sans photos).`); navigate('/article/' + copy.id);
   };
   const estimate = async () => {
@@ -96,6 +180,9 @@ export default function ItemEditor({ id }: { id: string }) {
           <button onClick={() => navigate('/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> Stock</button>
           <p className="surtitre num">{it.ref}{!isNew && ' · ' + STATUS_LABEL[it.status]}</p>
           <h1 className="titre-page mt-2">{isNew ? 'Nouvel article' : it.title || 'Sans titre'}</h1>
+          {it.bordy?.status === 'sending' && <p className="mt-1 text-[13px] font-semibold text-or-fonce">Envoyé à Bordy</p>}
+          {it.bordy?.status === 'received' && <p className="mt-1 text-[13px] font-semibold text-sauge">Bordy a reçu</p>}
+          {it.bordy?.status === 'error' && <p className="mt-1 text-[13px] font-semibold text-terre">Envoi à Bordy échoué — tu peux réessayer</p>}
         </div>
         {!isNew && (
           <div className="flex flex-wrap gap-2">
@@ -112,14 +199,20 @@ export default function ItemEditor({ id }: { id: string }) {
         <div className="space-y-4">
           <section className="carte p-5">
             <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Photos</h2><span className="text-[13px] text-gris num">{it.photos.length} / 6</span></div>
-            <p className="text-[13px] text-gris mt-1">Photos gardées telles quelles (orientation corrigée). La première sert de couverture.</p>
+            <p className="text-[13px] text-gris mt-1">Photos gardées telles quelles (orientation corrigée). La première sert de couverture. Ajoute aussi une photo de l’étiquette, puis lance le remplissage automatique.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="btn-encre btn-sm" type="button" onClick={() => analyzePhotos()} disabled={busy === 'analyze' || !it.photos.length} data-testid="analyze-photos">
+                <Sparkles size={15} /> {busy === 'analyze' ? 'Lecture des photos…' : 'Remplir la fiche depuis les photos'}
+              </button>
+            </div>
             <ul className="mt-4 grid grid-cols-3 gap-2">
               {it.photos.map((p, idx) => (
                 <li key={p} className="relative">
                   <Photo id={p} alt={`Photo ${idx + 1}`} className="aspect-square w-full rounded" />
-                  <span className="absolute left-1 top-1 pastille bg-papier/90 text-encre">{idx === 0 ? 'Couverture' : SLOTS[idx] || 'Photo'}</span>
+                  <span className="absolute left-1 top-1 pastille bg-papier/90 text-encre">{idx === 0 ? 'Couverture' : labelIdx === idx ? 'Étiquette' : SLOTS[idx] || 'Photo'}</span>
                   <div className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
                     <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow" aria-label="Tourner à gauche" onClick={() => rotate(idx, -1)}><RotateCcw size={16} /></button>
+                    <button className={`h-9 w-9 grid place-items-center rounded shadow ${labelIdx === idx ? 'bg-or text-white' : 'bg-papier/95'}`} aria-label="Photo d’étiquette" title="Photo d’étiquette" onClick={() => setLabelIdx(idx)}><Tag size={16} /></button>
                     {idx > 0 && <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow" aria-label="Mettre en couverture" onClick={() => makeMain(idx)}><Star size={16} /></button>}
                     <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow" aria-label="Tourner à droite" onClick={() => rotate(idx, 1)}><RotateCw size={16} /></button>
                     <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow text-terre" aria-label="Retirer la photo" onClick={() => dropPhoto(idx)}><Trash2 size={16} /></button>
@@ -140,6 +233,9 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Description</h2>
             <Field label="Nom de l'article"><input className="champ" value={it.title} onChange={(e) => set('title', e.target.value)} placeholder="Ex. Veste en jean Trucker" data-testid="item-title" maxLength={90} /></Field>
+            <Field label="Description" hint="Courte, quelques lignes. Se termine par « Lot possible, prix dégressif. ».">
+              <textarea className="champ min-h-[96px]" value={it.description} onChange={(e) => set('description', e.target.value)} data-testid="item-description" />
+            </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Marque"><input className="champ" value={it.brand} onChange={(e) => set('brand', e.target.value)} data-testid="item-brand" /></Field>
               <Field label="Taille"><input className="champ" value={it.size} onChange={(e) => set('size', e.target.value)} placeholder="M, 42, 8 ans…" /></Field>
@@ -212,6 +308,21 @@ export default function ItemEditor({ id }: { id: string }) {
                 );
               })}
             </ul>
+          </section>
+
+          <section className="carte p-5 space-y-3">
+            <h2 className="text-[16px] font-semibold">Bordy</h2>
+            <p className="text-[13px] text-gris">À l’enregistrement, une copie de la fiche est envoyée à Bordy pour les marketplaces (Vinted, Leboncoin, Facebook). Tu peux aussi renvoyer une copie.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {it.bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy</span>}
+              {it.bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu</span>}
+              {it.bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
+              {!it.bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
+              <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || it.bordy?.status === 'sending'} onClick={() => { const prev = getState().items.find((x) => x.id === it.id); const row = { ...it, title: it.title.trim(), updatedAt: new Date().toISOString() }; upsert('items', row); setDirty(false); void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created'); }} data-testid="send-bordy">
+                <Send size={15} /> {it.bordy?.status === 'error' ? 'Réessayer' : 'Envoyer à Bordy'}
+              </button>
+            </div>
+            {it.bordy?.status === 'error' && it.bordy.error && <p className="text-[13px] text-terre">{it.bordy.error}</p>}
           </section>
 
           <section className="carte p-5 space-y-3">

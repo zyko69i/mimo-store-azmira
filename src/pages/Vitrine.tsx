@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { ExternalLink, Upload, Copy, EyeOff } from 'lucide-react';
-import { useStore, upsert, photoForUpload } from '../lib/store';
+import { useStore, upsert, photoForUpload, shopKeyHeaders } from '../lib/store';
 import { eur, fdate } from '../lib/domain';
 import { Photo, initials, useToast, Empty, copyText } from '../components/ui';
 
@@ -33,7 +33,7 @@ export default function Vitrine() {
   };
 
   const post = async (body: any) => {
-    const r = await fetch('/api/shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/shop', { method: 'POST', headers: { 'Content-Type': 'application/json', ...shopKeyHeaders() }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || `Erreur ${r.status}`), { status: r.status }); return d;
   };
   const publish = async () => {

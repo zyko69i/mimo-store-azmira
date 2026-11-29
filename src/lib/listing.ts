@@ -1,5 +1,6 @@
 // Génération d'annonces sans IA (modèle fixe), et appel IA facultatif.
 import { Item, PlatformId, Settings } from './domain';
+import { shopKeyHeaders } from './store';
 
 export const CLOSING = "N'hésitez pas à prendre en lot, regardez mon profil.\nRemise sur les lots : plus vous en prenez, plus la réduction est grande !";
 const HASH: Record<string, string[]> = {
@@ -45,7 +46,8 @@ export function cleanListing(text: string) {
 }
 
 export async function api<T = any>(path: string, body?: any): Promise<T> {
-  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const headers = { ...shopKeyHeaders(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) };
+  const r = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'Le serveur ne répond pas (' + r.status + ').');
   return data as T;

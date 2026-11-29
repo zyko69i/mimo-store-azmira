@@ -1,20 +1,30 @@
-import { useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Router, Switch, Route, Link, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import { LayoutDashboard, Package, PenLine, Truck, Users, Calculator, Store, Settings as Cog, Menu, X, Sparkles, Plus } from 'lucide-react';
 import { Providers } from './components/ui';
-import { useReady, useStore } from './lib/store';
-import Dashboard from './pages/Dashboard';
-import Stock from './pages/Stock';
-import ItemEditor from './pages/ItemEditor';
-import Annonces from './pages/Annonces';
-import Ventes from './pages/Ventes';
-import Clients from './pages/Clients';
-import Compta from './pages/Compta';
-import Vitrine from './pages/Vitrine';
-import Boutique from './pages/Boutique';
-import Reglages from './pages/Reglages';
-import Mira from './components/Mira';
+import { useLoadError, useReady, useStore } from './lib/store';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Stock = lazy(() => import('./pages/Stock'));
+const ItemEditor = lazy(() => import('./pages/ItemEditor'));
+const Annonces = lazy(() => import('./pages/Annonces'));
+const Ventes = lazy(() => import('./pages/Ventes'));
+const Clients = lazy(() => import('./pages/Clients'));
+const Compta = lazy(() => import('./pages/Compta'));
+const Vitrine = lazy(() => import('./pages/Vitrine'));
+const Boutique = lazy(() => import('./pages/Boutique'));
+const Reglages = lazy(() => import('./pages/Reglages'));
+const Mira = lazy(() => import('./components/Mira'));
+
+class PageBoundary extends Component<{ children: ReactNode }, { error: boolean }> {
+  state = { error: false };
+  static getDerivedStateFromError() { return { error: true }; }
+  render() {
+    if (this.state.error) return <div className="carte p-10 text-center"><p className="font-display text-[28px]">Cette page n'a pas pu être chargée.</p><button className="btn-encre mt-4" onClick={() => location.reload()}>Recharger</button></div>;
+    return this.props.children;
+  }
+}
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -67,7 +77,7 @@ function Shell() {
   useEffect(() => { window.scrollTo(0, 0); setMenu(false); setChat(false); }, [loc]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false); document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, []);
 
-  if (loc.startsWith('/boutique')) return <Boutique />;
+  if (loc.startsWith('/boutique')) return <Suspense fallback={<div className="min-h-screen grid place-items-center text-gris">Chargement…</div>}><Boutique /></Suspense>;
   return (
     <div className="min-h-screen lg:pl-[248px]">
       <a href="#contenu" onClick={(e) => { e.preventDefault(); document.getElementById('contenu')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] btn-encre">Aller au contenu</a>
@@ -96,6 +106,8 @@ function Shell() {
       </header>
 
       <main id="contenu" tabIndex={-1} className="mx-auto max-w-[1180px] px-4 sm:px-6 pt-6 pb-24 outline-none">
+        <PageBoundary key={loc}>
+        <Suspense fallback={<p className="text-gris">Chargement…</p>}>
         <Switch>
           <Route path="/" component={Dashboard} />
           <Route path="/stock" component={Stock} />
@@ -111,16 +123,20 @@ function Shell() {
             <div className="carte p-10 text-center"><p className="font-display text-[28px]">Page introuvable</p><Link href="/" className="btn-encre mt-4">Retour au tableau de bord</Link></div>
           </Route>
         </Switch>
+        </Suspense>
+        </PageBoundary>
       </main>
-      <Mira open={chat} onClose={() => setChat(false)} />
+      <Suspense fallback={null}><Mira open={chat} onClose={() => setChat(false)} /></Suspense>
     </div>
   );
 }
 
 export default function App() {
   const ready = useReady();
+  const loadError = useLoadError();
   return (
     <Providers>
+      {loadError && <div role="alert" className="bg-terre-clair text-terre px-4 py-3 text-[14px] leading-snug">{loadError}</div>}
       <Router hook={useHashLocation}>
         {ready ? <Shell /> : <div className="min-h-screen grid place-items-center text-gris">Chargement…</div>}
       </Router>

@@ -142,7 +142,7 @@ export async function POST(request) {
   const p = provider(request);
   if (!p) return json(503, { error: "Aucune IA n'est configurée. Ajoute AGNES_API_KEY, GROQ_API_KEY, OPENAI_API_KEY ou active Vercel AI Gateway dans les variables d'environnement du projet Vercel." });
   try {
-    const body = await readJson(request);
+    const body = await readJson(request, action === 'analyze' ? 4_000_000 : 2_000_000);
     if (action === 'chat') {
       const history = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
         .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
@@ -176,8 +176,7 @@ export async function POST(request) {
       const vp = visionProvider(request);
       if (!vp) return json(503, { error: "Aucune IA n'est configurée." });
       if (!vp.vision) return json(503, { error: "Le fournisseur IA actuel n'accepte pas les photos. Ajoute OPENAI_API_KEY (modèle vision) ou une clé Agnès." });
-      const payload = await readJson(request, 4_000_000);
-      const images = (Array.isArray(payload.images) ? payload.images : []).slice(0, 6);
+      const images = (Array.isArray(body.images) ? body.images : []).slice(0, 6);
       const content = [];
       content.push({ type: 'text', text: `Analyse ces photos d'un article d'occasion à revendre en France (dont éventuellement une photo d'étiquette). Lis l'étiquette si elle est présente (marque, taille, composition). Remplis TOUS les champs. N'invente pas une marque, une taille ou une matière illisibles : laisse une chaîne vide. La description doit être courte (2 à 4 phrases maximum) et se terminer exactement par « ${LOT_LINE} ».
 Catégorie, une seule valeur parmi : ${CATEGORIES.join(' | ')}.

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Plus, Download, Trash2 } from 'lucide-react';
 import { useStore, upsert, remove, updateSettings } from '../lib/store';
 import { EXPENSE_CATEGORIES, Expense, eur2, eur, fdate, saleProfit, todayISO, uid } from '../lib/domain';
-import { Modal, Field, Stat, useConfirm, useToast, download } from '../components/ui';
+import { Modal, Field, Stat, useConfirm, useToast, download, NumInput } from '../components/ui';
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 const csvCell = (v: string | number) => { const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -90,7 +90,7 @@ export default function Compta() {
         {exp && <div className="space-y-3">
           <Field label="Libellé"><input className="champ" value={exp.label} onChange={(e) => setExp({ ...exp, label: e.target.value })} placeholder="Ex. Cartons et papier bulle" data-testid="exp-label" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Montant (€)"><input className="champ num" type="number" step="0.01" min="0" value={exp.amount || ''} onChange={(e) => setExp({ ...exp, amount: +e.target.value })} data-testid="exp-amount" /></Field>
+            <Field label="Montant (€)"><NumInput value={exp.amount || 0} onChange={(n) => setExp({ ...exp, amount: n })} data-testid="exp-amount" /></Field>
             <Field label="Date"><input className="champ" type="date" value={exp.date} onChange={(e) => setExp({ ...exp, date: e.target.value })} /></Field>
           </div>
           <Field label="Catégorie"><select className="champ" value={exp.category} onChange={(e) => setExp({ ...exp, category: e.target.value })}>{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>

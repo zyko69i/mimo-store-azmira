@@ -14,6 +14,7 @@ export default function Stock() {
   const [f, setF] = useState<F>('tous');
   const [plat, setPlat] = useState('');
   const [cat, setCat] = useState('');
+  const [loc, setLoc] = useState('');
   const [sort, setSort] = useState('recent');
   const [view, setView] = useState<'grille' | 'liste'>('grille');
   const [selling, setSelling] = useState<Item | null>(null);
@@ -25,6 +26,7 @@ export default function Stock() {
     let r = items.filter((i) => (f === 'tous' ? i.status !== 'vendu' : f === 'stock' ? i.status === 'stock' || i.status === 'reserve' : i.status === f));
     if (plat) r = r.filter((i) => plat === 'aucune' ? !selectedMarketplaces(i).length && !PLATFORMS.some((p) => i.platforms?.[p.id]?.on) : selectedMarketplaces(i).includes(plat as any) || !!i.platforms?.[plat as 'vinted']?.on);
     if (cat) r = r.filter((i) => i.category === cat);
+    if (loc) r = r.filter((i) => loc === '__none__' ? !i.location : i.location === loc);
     if (n) r = r.filter((i) => norm([i.ref, i.title, i.brand, i.category, i.size, i.color, i.location, i.sku].join(' ')).includes(n));
     const by: Record<string, (a: Item, b: Item) => number> = {
       recent: (a, b) => b.createdAt.localeCompare(a.createdAt) || b.ref.localeCompare(a.ref),
@@ -33,7 +35,7 @@ export default function Stock() {
       ancien: (a, b) => (onlineSince(a) || '9').localeCompare(onlineSince(b) || '9'),
     };
     return [...r].sort(by[sort]);
-  }, [items, q, f, plat, cat, sort]);
+  }, [items, q, f, plat, cat, loc, sort]);
 
   return (
     <div className="space-y-5">
@@ -47,7 +49,7 @@ export default function Stock() {
           { v: 'tous', l: 'Disponibles', n: count('tous') }, { v: 'en_ligne', l: 'En ligne', n: count('en_ligne') },
           { v: 'stock', l: 'Non publiés', n: count('stock') }, { v: 'brouillon', l: 'Brouillons', n: count('brouillon') }, { v: 'vendu', l: 'Vendus', n: count('vendu') },
         ]} />
-        <div className="grid grid-cols-2 md:grid-cols-[1fr_180px_200px_170px_auto] gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-[1fr_170px_190px_170px_160px_auto] gap-2">
           <label className="relative col-span-2 md:col-span-1">
             <span className="sr-only">Rechercher</span>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gris" aria-hidden />
@@ -59,6 +61,11 @@ export default function Stock() {
           <select className="champ" aria-label="Catégorie" value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">Toutes catégories</option>
             {CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
+          </select>
+          <select className="champ" aria-label="Emplacement" value={loc} onChange={(e) => setLoc(e.target.value)} data-testid="stock-location">
+            <option value="">Tous emplacements</option>
+            {[...new Set(items.map((i) => (i.location || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')).map((l) => <option key={l} value={l}>{l}</option>)}
+            <option value="__none__">Sans emplacement</option>
           </select>
           <select className="champ" aria-label="Trier" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="recent">Plus récents</option><option value="prix">Prix décroissant</option><option value="marge">Meilleure marge</option><option value="ancien">En ligne depuis longtemps</option>
@@ -72,7 +79,7 @@ export default function Stock() {
 
       {!list.length ? (
         <Empty title="Rien ici" text={items.length ? 'Aucun article ne correspond à ces filtres.' : 'Ajoute ton premier article : photo, prix d’achat, et MiMo prépare les annonces.'}
-          action={items.length ? <button className="btn-ligne" onClick={() => { setQ(''); setPlat(''); setCat(''); setF('tous'); }}>Effacer les filtres</button> : <Link href="/article/nouveau" className="btn-encre">Ajouter un article</Link>} />
+          action={items.length ? <button className="btn-ligne" onClick={() => { setQ(''); setPlat(''); setCat(''); setLoc(''); setF('tous'); }}>Effacer les filtres</button> : <Link href="/article/nouveau" className="btn-encre">Ajouter un article</Link>} />
       ) : view === 'grille' ? (
         <ul className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3" data-testid="stock-grid">
           {list.map((i) => {
@@ -90,6 +97,7 @@ export default function Stock() {
                     {i.sku && <p className="text-[11px] text-gris/80 num truncate" title="Code SKU">{i.sku}</p>}
                     <p className="font-semibold leading-snug line-clamp-2 mt-0.5">{i.title}</p>
                     <p className="text-[13px] text-gris truncate">{i.brand || i.category || '—'}</p>
+                    {i.location && <p className="text-[12px] text-gris truncate" title="Emplacement">📦 {i.location}</p>}
                   </div>
                 </button>
                 <div className="mt-auto px-3 pb-3 space-y-2">

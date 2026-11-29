@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag, Check } from 'lucide-react';
-import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku } from '../lib/domain';
+import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip } from '../components/ui';
-import { useBordyStatus } from '../lib/bordyStatus';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip, NumInput } from '../components/ui';
+import { sendToBordy } from '../lib/bordySend';
 import SellModal from '../components/SellModal';
 
 const SLOTS = ['Devant', 'Dos', 'Étiquette', 'Détail', 'Défaut', 'Autre'];
@@ -15,6 +15,8 @@ export default function ItemEditor({ id }: { id: string }) {
   const [, navigate] = useLocation();
   const settings = useStore((s) => s.settings);
   const stored = useStore((s) => s.items.find((i) => i.id === id));
+  const allItems = useStore((s) => s.items);
+  const [newLoc, setNewLoc] = useState<string | null>(null);
   const isNew = id === 'nouveau';
   const [it, setIt] = useState<Item | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -27,7 +29,6 @@ export default function ItemEditor({ id }: { id: string }) {
   const autoAnalyzed = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm(); const toast = useToast();
-  const { mergeItem } = useBordyStatus();
   const sendTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -54,10 +55,12 @@ export default function ItemEditor({ id }: { id: string }) {
       const current = getState().items.find((x) => x.id === it.id);
       const row = withSku({ ...(current || it), ...it, marketplaces: next, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
       upsert('items', row);
-      void sendToBordy(row, 'fiche.updated');
+      void sendToBordy(row.id, 'fiche.updated');
     }, 700);
   };
   const hint = offlinePriceHint(it, settings);
+  const bordy = stored?.bordy ?? it.bordy;
+  const locations = locationOptions(allItems, settings);
   const margin = it.price - it.buyPrice; const marginPct = it.price ? (margin / it.price) * 100 : 0;
 
   const downscale = async (photoId: string, maxSide = 900, quality = 0.72) => {
@@ -93,42 +96,12 @@ export default function ItemEditor({ id }: { id: string }) {
         description: fiche.description || x.description,
         price: fiche.price || x.price,
         floorPrice: fiche.floorPrice || x.floorPrice,
-        weight: fiche.weight || x.weight,
+        weight: fiche.weight || x.weight || typicalWeight(fiche.category || x.category, fiche.title || x.title),
       } : x);
       setDirty(true);
       toast('Fiche remplie à partir des photos. Vérifie et corrige si besoin.');
     } catch (e: any) { toast(e.message || 'Analyse impossible.', 'warn'); }
     setBusy('');
-  };
-
-  const sendToBordy = async (row: Item, event: 'fiche.created' | 'fiche.updated') => {
-    const sending = { ...row, bordy: { status: 'sending' as const, at: new Date().toISOString() } };
-    upsert('items', sending);
-    setIt((x) => (x && x.id === row.id ? { ...x, bordy: sending.bordy } : x));
-    toast('Envoyé à Bordy');
-    try {
-      const photos: string[] = [];
-      for (const id of row.photos.slice(0, 6)) {
-        const data = await downscale(id, 1200, 0.82);
-        if (data) photos.push(data);
-      }
-      const data = await api<any>('/api/bordy', {
-        event, id: row.id, title: row.title, description: row.description || row.details,
-        price: row.price, brand: row.brand, category: row.category, size: row.size,
-        color: row.color, material: row.material, condition: row.condition, sku: row.sku,
-        photos, createdAt: row.createdAt, platforms: selectedMarketplaces(row),
-      });
-      if (data?.statuses) mergeItem(row.id, data.statuses);
-      const received = { status: 'received' as const, at: new Date().toISOString() };
-      upsert('items', { ...sending, bordy: received });
-      setIt((x) => (x && x.id === row.id ? { ...x, bordy: received } : x));
-      toast('Bordy a reçu');
-    } catch (e: any) {
-      const err = { status: 'error' as const, at: new Date().toISOString(), error: e.message || 'Envoi impossible.' };
-      upsert('items', { ...sending, bordy: err });
-      setIt((x) => (x && x.id === row.id ? { ...x, bordy: err } : x));
-      toast(err.error, 'warn');
-    }
   };
 
   const addPhotos = async (files: FileList | null) => {
@@ -169,13 +142,14 @@ export default function ItemEditor({ id }: { id: string }) {
     if (status !== 'vendu' && status !== 'reserve' && status !== 'brouillon') status = anyOn ? 'en_ligne' : 'stock';
     // photos supprimées : nettoyage
     prev?.photos.filter((p) => !it.photos.includes(p)).forEach((p) => deletePhoto(p));
-    const row = withSku({ ...it, marketplaces, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
+    const weight = it.weight || typicalWeight(it.category, it.title);
+    const row = withSku({ ...it, weight, marketplaces, status, priceHistory: history, title: it.title.trim(), bordy: prev?.bordy ?? it.bordy, updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
     upsert('items', row); setDirty(false);
+    if (row.location && !locationOptions([], settings).includes(row.location)) updateSettings({ locations: [...(settings.locations || []), row.location] });
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
-    if (go) {
-      void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created');
-      navigate(isNew ? '/article/' + row.id : '/stock');
-    }
+    // Copie automatique à Bordy à chaque création / modification (avec reprise si échec).
+    void sendToBordy(row.id, prev ? 'fiche.updated' : 'fiche.created');
+    if (go) navigate(isNew ? '/article/' + row.id : '/stock');
     return true;
   };
   const del = async () => {
@@ -279,9 +253,9 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Prix et marge</h2>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Achat (€)" info="Ce que tu as payé l'article."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.buyPrice || ''} onChange={(e) => set('buyPrice', +e.target.value)} data-testid="item-buy" /></Field>
-              <Field label="Prix affiché (€)" info="Prix de vente publié sur les plateformes."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.price || ''} onChange={(e) => set('price', +e.target.value)} data-testid="item-price" /></Field>
-              <Field label="Plancher (€)" info="Prix minimum accepté en négociation."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.floorPrice || ''} onChange={(e) => set('floorPrice', +e.target.value)} /></Field>
+              <Field label="Achat (€)" info="Ce que tu as payé l'article."><NumInput value={it.buyPrice || 0} onChange={(n) => set('buyPrice', n)} data-testid="item-buy" /></Field>
+              <Field label="Prix affiché (€)" info="Prix de vente publié sur les plateformes."><NumInput value={it.price || 0} onChange={(n) => set('price', n)} data-testid="item-price" /></Field>
+              <Field label="Plancher (€)" info="Prix minimum accepté en négociation."><NumInput value={it.floorPrice || 0} onChange={(n) => set('floorPrice', n)} /></Field>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
               <span>Marge : <strong className={`num ${margin < 0 ? 'text-terre' : marginPct < settings.minMarginPct ? 'text-or-fonce' : 'text-sauge'}`}>{eur2(margin)} ({Math.round(marginPct)} %)</strong></span>
@@ -341,8 +315,22 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Logistique</h2>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Emplacement" info="Où l'article est rangé."><input className="champ" value={it.location} onChange={(e) => set('location', e.target.value)} placeholder="Étagère A1" /></Field>
-              <Field label="Poids du colis" info="Pour calculer les frais d'envoi."><select className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)}><option value="">—</option>{['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'].map((w) => <option key={w}>{w}</option>)}</select></Field>
+              <Field label="Emplacement" info="Où l'article est rangé. Choisis dans la liste ou ajoute un nouvel emplacement.">
+                {newLoc === null ? (
+                  <select className="champ" value={it.location} onChange={(e) => { if (e.target.value === '__new__') setNewLoc(''); else set('location', e.target.value); }} data-testid="item-location">
+                    <option value="">Choisir…</option>
+                    {locations.map((l) => <option key={l} value={l}>{l}</option>)}
+                    <option value="__new__">+ Nouvel emplacement…</option>
+                  </select>
+                ) : (
+                  <div className="flex gap-1.5">
+                    <input className="champ" autoFocus value={newLoc} onChange={(e) => setNewLoc(e.target.value)} placeholder="Ex. Carton C1" maxLength={40} data-testid="item-location-new"
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const v = newLoc.trim(); if (v) { set('location', v); updateSettings({ locations: [...(settings.locations || []), v] }); } setNewLoc(null); } if (e.key === 'Escape') setNewLoc(null); }} />
+                    <button type="button" className="btn-encre btn-sm shrink-0" data-testid="item-location-add" onClick={() => { const v = (newLoc || '').trim(); if (v) { set('location', v); if (!locations.includes(v)) updateSettings({ locations: [...(settings.locations || []), v] }); } setNewLoc(null); }}>OK</button>
+                  </div>
+                )}
+              </Field>
+              <Field label="Poids du colis" info="Rempli automatiquement par l'IA (estimation d'envoi selon le type d'article). Modifiable."><select className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)} data-testid="item-weight"><option value="">—</option>{WEIGHTS.map((w) => <option key={w}>{w}</option>)}</select></Field>
               <Field label="Date d'achat" info="Date à laquelle tu as acheté l'article."><input className="champ" type="date" value={it.buyDate} onChange={(e) => set('buyDate', e.target.value)} /></Field>
               <Field label="Code SKU" info="Généré automatiquement, unique pour chaque article.">
                 <div className="flex gap-1.5">
@@ -364,14 +352,15 @@ export default function ItemEditor({ id }: { id: string }) {
         <h2 className="text-[16px] font-semibold">Bordy<InfoTip text="Bordy reçoit une copie de la fiche et publie sur les plateformes cochées." /></h2>
         <p className="text-[13px] text-gris">À l’enregistrement, une copie de la fiche est envoyée à Bordy pour les marketplaces (Vinted, Leboncoin, Facebook). Tu peux aussi renvoyer une copie.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {it.bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy</span>}
-          {it.bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu</span>}
-          {it.bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
-          {!it.bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
-          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || it.bordy?.status === 'sending'} onClick={() => { const prev = getState().items.find((x) => x.id === it.id); const row = withSku({ ...it, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id)); upsert('items', row); setIt(row); setDirty(false); void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created'); }} data-testid="send-bordy">
-            <Send size={15} /> {it.bordy?.status === 'error' ? 'Réessayer' : 'Envoyer à Bordy'}
+          {bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy…</span>}
+          {bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu{bordy.at ? ' · ' + new Date(bordy.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>}
+          {bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
+          {!bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
+          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || bordy?.status === 'sending'} onClick={() => { if (dirty || isNew || !stored) save(false); else void sendToBordy(it.id, 'fiche.updated'); }} data-testid="send-bordy">
+            <Send size={15} /> {bordy?.status === 'error' ? 'Réessayer maintenant' : 'Renvoyer à Bordy'}
           </button>
         </div>
+        {bordy?.status === 'error' && <p className="text-[13px] text-terre" data-testid="bordy-error">{bordy.error}{bordy.nextRetryAt ? ` Nouvel essai automatique vers ${new Date(bordy.nextRetryAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}</p>}
         <PlatformLiveStatus item={it} />
         {it.bordy?.status === 'error' && it.bordy.error && <p className="text-[13px] text-terre">{it.bordy.error}</p>}
       </section>

@@ -25,7 +25,7 @@ export default function Reglages() {
       const j = JSON.parse(await f.text()); const d: State = j.data || j;
       if (!Array.isArray(d.items) || !Array.isArray(d.sales)) throw new Error();
       if (!(await confirm({ title: 'Remplacer les données ?', message: `La sauvegarde contient ${d.items.length} articles et ${d.sales.length} ventes. Les données actuelles seront remplacées.`, confirm: 'Remplacer' }))) return;
-      await replaceAll({ items: d.items, sales: d.sales, clients: d.clients || [], expenses: d.expenses || [], settings: { ...s, ...d.settings }, seeded: true });
+      await replaceAll({ items: d.items, sales: d.sales, clients: d.clients || [], expenses: d.expenses || [], settings: { ...s, ...d.settings }, seeded: false, blankStart: true });
       toast('Sauvegarde restaurée.');
     } catch { toast('Fichier de sauvegarde illisible.', 'warn'); }
     if (file.current) file.current.value = '';

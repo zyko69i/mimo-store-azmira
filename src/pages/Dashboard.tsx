@@ -110,7 +110,7 @@ export default function Dashboard() {
                 </li>
               );
             })}
-            {!toShip.length && <li className="py-6 text-gris text-[14px]">Tous les colis sont partis.</li>}
+            {!toShip.length && <li className="py-6 text-gris text-[14px]">{sales.some((x) => x.status === 'envoye' || x.status === 'livre' || x.status === 'paye') ? 'Tous les colis sont partis.' : 'Aucun envoi en attente.'}</li>}
           </ul>
         </section>
 

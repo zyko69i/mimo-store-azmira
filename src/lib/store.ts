@@ -2,9 +2,8 @@
 import { useSyncExternalStore } from 'react';
 import { get as idbGet, set as idbSet, del as idbDel, createStore } from 'idb-keyval';
 import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS } from './domain';
-import { demoData } from './demo';
 
-export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean }
+export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean; blankStart?: boolean }
 const dataStore = createStore('mimo-store-azmira', 'data');
 const photoStore = createStore('mimo-store-azmira-photos', 'photos');
 const KEY = 'state-v1';
@@ -15,17 +14,44 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let saveTimer: any;
 
+function emptyState(shopKey = ''): State {
+  return {
+    items: [], sales: [], clients: [], expenses: [],
+    settings: { ...DEFAULT_SETTINGS, shopKey },
+    seeded: false,
+    blankStart: true,
+  };
+}
+
+/** Removes only auto-seeded demo rows (stable demo ids). Real records (uid()) are kept. */
+export function stripDemoRecords(s: State): State {
+  return {
+    ...s,
+    items: s.items.filter((i) => !/^demo\d+$/.test(i.id)),
+    sales: s.sales.filter((x) => !/^sale\d+$/.test(x.id)),
+    clients: s.clients.filter((c) => !/^c[1-3]$/.test(c.id)),
+    expenses: s.expenses.filter((e) => !/^e[1-5]$/.test(e.id)),
+    seeded: false,
+    blankStart: true,
+  };
+}
+
 export async function initStore() {
   try {
     const saved = (await idbGet(KEY, dataStore)) as State | undefined;
     if (saved && Array.isArray(saved.items)) {
       state = { ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings, fees: { ...DEFAULT_SETTINGS.fees, ...(saved.settings?.fees || {}) } } };
+      // One-time cleanup of the previous auto-seed. An explicit "Données de démo" sets blankStart and is kept.
+      if (state.seeded && !state.blankStart) {
+        state = stripDemoRecords(state);
+        await persist();
+      }
     } else {
-      state = { ...demoData(), seeded: true };
+      state = emptyState();
       await persist();
     }
   } catch {
-    state = { ...demoData(), seeded: true };
+    state = emptyState();
   }
   if (!state.settings.shopKey) state.settings = { ...state.settings, shopKey: randomKey() };
   ready = true; emit();
@@ -54,8 +80,8 @@ export const remove = (key: 'items' | 'sales' | 'clients' | 'expenses', id: stri
   setState((s) => ({ ...s, [key]: (s[key] as any[]).filter((x) => x.id !== id) }));
 export const updateSettings = (patch: Partial<Settings>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
 export async function replaceAll(next: State) { state = next; emit(); await persist(); }
-export async function resetDemo() { state = { ...demoData(), seeded: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
-export async function clearAll() { state = { items: [], sales: [], clients: [], expenses: [], settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
+export async function resetDemo() { const { demoData } = await import('./demo'); state = { ...demoData(), seeded: true, blankStart: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
+export async function clearAll() { state = emptyState(state.settings.shopKey); emit(); await persist(); }
 
 // ---------- Photos ----------
 const photoCache = new Map<string, string>();

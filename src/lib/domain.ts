@@ -11,6 +11,9 @@ export const MARKETPLACE_IDS = ['vinted', 'leboncoin', 'facebook'] as const;
 export type MarketplaceId = typeof MARKETPLACE_IDS[number];
 export const MARKETPLACES = PLATFORMS.filter((p): p is typeof PLATFORMS[number] & { id: MarketplaceId } => p.id !== 'vitrine');
 
+export type LiveStatus = 'online' | 'offline' | 'pending' | 'error';
+export type PlatformLive = { status: LiveStatus; url?: string; message?: string; updatedAt?: string };
+export type LiveRow = Partial<Record<MarketplaceId, PlatformLive>>;
 export type Listing = { on: boolean; price?: number; url?: string; since?: string };
 export type ItemStatus = 'brouillon' | 'stock' | 'en_ligne' | 'reserve' | 'vendu';
 export const STATUS_LABEL: Record<ItemStatus, string> = {
@@ -28,7 +31,7 @@ export interface Item {
   priceHistory: { date: string; price: number }[];
   views: number; favorites: number;
   createdAt: string; updatedAt: string;
-  bordy?: { status: 'sending' | 'sent' | 'received' | 'error'; at?: string; error?: string };
+  bordy?: { status: 'sending' | 'sent' | 'received' | 'error'; at?: string; error?: string; attempts?: number; runId?: string; event?: 'fiche.created' | 'fiche.updated'; nextRetryAt?: string };
   marketplaces?: MarketplaceId[];
 }
 
@@ -58,6 +61,7 @@ export interface Settings {
   shipDays: number; staleDays: number; markdownPct: number; roundTo: number; minMarginPct: number;
   urssafRate: number; vlRate: number; vl: boolean; caThreshold: number;
   assistantName: string; shopKey: string; handover: boolean; shipping: boolean;
+  locations?: string[];
 }
 export const DEFAULT_SETTINGS: Settings = {
   shopName: 'MiMo Store Azmira', tagline: 'Pièces de seconde main choisies, vérifiées et prêtes à repartir.',
@@ -191,4 +195,39 @@ export function staleInfo(i: Item, s: Settings, today = todayISO()) {
   if (days < s.staleDays || sinceChange < Math.min(7, s.staleDays)) return { days, stale: false, suggested: 0 };
   const suggested = Math.max(i.floorPrice || 0, roundPrice(i.price * (1 - s.markdownPct / 100), s.roundTo || 1));
   return { days, stale: suggested < i.price, suggested };
+}
+
+// Emplacements de rangement proposés par défaut (liste modifiable : on peut en ajouter).
+export const LOCATION_PRESETS = [
+  'Carton A1', 'Carton A2', 'Carton A3', 'Carton B1', 'Carton B2', 'Carton B3',
+  'Étagère 1 – haut', 'Étagère 1 – bas', 'Étagère 2 – haut', 'Étagère 2 – bas',
+  'Penderie – cintres', 'Bac chaussures', 'Bac accessoires', 'Bac high-tech',
+  'Réserve', 'Garage', 'Cave', 'Voiture', 'À photographier', 'Prêt à expédier',
+];
+export function locationOptions(items: Pick<Item, 'location'>[], s: Partial<Settings>) {
+  const used = items.map((i) => (i.location || '').trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const l of [...LOCATION_PRESETS, ...(s.locations || []), ...used]) if (!out.some((x) => x.toLowerCase() === l.toLowerCase())) out.push(l);
+  return out;
+}
+
+// Poids du colis : tranches et poids typique par catégorie (estimation d'envoi).
+export const WEIGHTS = ['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'];
+export function weightBucket(grams: number) {
+  if (!(grams > 0)) return '';
+  if (grams < 250) return WEIGHTS[0]; if (grams <= 500) return WEIGHTS[1]; if (grams <= 1000) return WEIGHTS[2];
+  if (grams <= 2000) return WEIGHTS[3]; if (grams <= 5000) return WEIGHTS[4]; return WEIGHTS[5];
+}
+const TYPICAL_G: [RegExp, number][] = [
+  [/chaussure|basket|botte|sneaker|escarpin|sandale/i, 1100], [/veste|manteau|blouson|doudoune|parka/i, 1100],
+  [/robe|jupe|chemis|t-?shirt|top|d[ée]bardeur|body/i, 300], [/hauts/i, 350], [/\bbas\b|jean|pantalon|short/i, 550], [/sac|bagage/i, 800],
+  [/b[ée]b[ée]/i, 250], [/enfant/i, 350], [/bijou|montre/i, 150], [/accessoire/i, 250], [/sport/i, 600],
+  [/livre/i, 450], [/t[ée]l[ée]phon/i, 350], [/audio/i, 600], [/informatique/i, 2500], [/jeux vid[ée]o/i, 400],
+  [/jeux|jouet/i, 900], [/d[ée]co/i, 1200], [/cuisine/i, 1500], [/pu[ée]riculture/i, 3000],
+  [/outil|pi[èe]ces|moto|scooter|auto/i, 2500], [/jardin/i, 3000],
+];
+export function typicalWeight(category = '', title = '') {
+  const t = `${title} ${category}`;
+  for (const [re, g] of TYPICAL_G) if (re.test(t)) return weightBucket(g);
+  return WEIGHTS[2];
 }

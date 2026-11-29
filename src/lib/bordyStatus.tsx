@@ -1,45 +1,51 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { MarketplaceId, MARKETPLACE_IDS } from './domain';
+// Statuts de mise en ligne (Vinted, Leboncoin, Facebook) gardés sur l'appareil.
+// Bordy dépose les nouveaux statuts sur le serveur (boîte aux lettres) ; l'app les récupère,
+// les enregistre localement puis confirme la lecture : le serveur les efface aussitôt.
+import { createContext, useCallback, useContext, useEffect, type ReactNode } from 'react';
+import { MarketplaceId, MARKETPLACE_IDS, LiveRow, PlatformLive, LiveStatus } from './domain';
 import { api } from './listing';
 import { useAuth } from './auth';
+import { useStore, mergeLive, flushNow } from './store';
+import { startBordyOutbox } from './bordySend';
 
-export type LiveStatus = 'online' | 'offline' | 'pending' | 'error';
-export type PlatformLive = { status: LiveStatus; url?: string; message?: string; updatedAt?: string };
-export type StatusMap = Record<string, Partial<Record<MarketplaceId, PlatformLive>>>;
+export type { LiveStatus, PlatformLive };
+export type StatusMap = Record<string, LiveRow>;
 
-const Ctx = createContext<{
-  statuses: StatusMap;
-  refresh: () => Promise<void>;
-  mergeItem: (id: string, row: Partial<Record<MarketplaceId, PlatformLive>>) => void;
-}>({ statuses: {}, refresh: async () => undefined, mergeItem: () => undefined });
+const Ctx = createContext<{ refresh: () => Promise<void>; mergeItem: (id: string, row: LiveRow) => void }>({ refresh: async () => undefined, mergeItem: () => undefined });
 
 export function BordyStatusProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [statuses, setStatuses] = useState<StatusMap>({});
 
   const refresh = useCallback(async () => {
     if (!user) return;
     try {
       const data = await api<{ items?: StatusMap }>('/api/bordy/status');
-      setStatuses(data.items || {});
-    } catch { /* hors-ligne : on garde le dernier état connu */ }
+      const entries: { id: string; platform: string; updatedAt: string }[] = [];
+      for (const [id, row] of Object.entries(data.items || {})) {
+        mergeLive(id, row);
+        for (const [platform, v] of Object.entries(row || {})) if (v?.updatedAt) entries.push({ id, platform, updatedAt: v.updatedAt });
+      }
+      if (entries.length && (await flushNow())) await api('/api/bordy/status/ack', { entries }).catch(() => undefined);
+    } catch { /* hors-ligne : on garde le dernier état connu sur l'appareil */ }
   }, [user]);
 
-  const mergeItem = useCallback((id: string, row: Partial<Record<MarketplaceId, PlatformLive>>) => {
-    setStatuses((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), ...row } }));
-  }, []);
-
   useEffect(() => {
-    if (!user) { setStatuses({}); return; }
+    if (!user) return;
+    startBordyOutbox();
     void refresh();
     const t = window.setInterval(() => { void refresh(); }, 30_000);
     return () => window.clearInterval(t);
   }, [user, refresh]);
 
-  return <Ctx.Provider value={{ statuses, refresh, mergeItem }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ refresh, mergeItem: mergeLive }}>{children}</Ctx.Provider>;
 }
 
-export const useBordyStatus = () => useContext(Ctx);
+const EMPTY: StatusMap = {};
+export function useBordyStatus() {
+  const ctx = useContext(Ctx);
+  const statuses = (useStore((s) => s.live) || EMPTY) as StatusMap;
+  return { ...ctx, statuses };
+}
 
 export function entryFor(statuses: StatusMap, itemId: string, platform: MarketplaceId): PlatformLive | undefined {
   return statuses[itemId]?.[platform];

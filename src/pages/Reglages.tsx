@@ -15,7 +15,7 @@ export default function Reglages() {
   const [ai, setAi] = useState<{ ok: boolean; provider?: string; model?: string } | null>(null);
   const [key, setKey] = useState('');
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { fetch('/api/ai').then((r) => (r.ok ? r.json() : { ok: false })).then(setAi).catch(() => setAi({ ok: false })); }, []);
+  useEffect(() => { fetch('/api/ai', { credentials: 'include' }).then((r) => (r.ok ? r.json() : { ok: false })).then(setAi).catch(() => setAi({ ok: false })); }, []);
   const setFee = (p: PlatformId, k: 'pct' | 'fixed', v: number) => updateSettings({ fees: { ...s.fees, [p]: { ...s.fees[p], [k]: v } } });
 
   const exportJson = () => { download(`mimo-sauvegarde-${todayISO()}.json`, JSON.stringify({ app: 'mimo-store-azmira', version: 1, exportedAt: new Date().toISOString(), data: getState() }), 'application/json'); toast('Sauvegarde téléchargée (sans les photos importées).'); };

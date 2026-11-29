@@ -25,7 +25,7 @@ export default function Boutique() {
 
   useEffect(() => {
     document.title = settings.shopName + ' — Vitrine';
-    fetch('/api/shop').then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null)).then((d) => setRemote(d?.published && d.items?.length ? d : null)).catch(() => setRemote(null));
+    fetch('/api/shop', { credentials: 'include' }).then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null)).then((d) => setRemote(d?.published && d.items?.length ? d : null)).catch(() => setRemote(null));
     return () => { document.title = 'MiMo Store Azmira'; };
   }, []);
   const local = remote === null;

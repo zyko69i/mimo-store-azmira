@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Router, Switch, Route, Link, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import { LayoutDashboard, Package, PenLine, Truck, Users, Calculator, Store, Settings as Cog, Menu, X, Sparkles, Plus, UserPlus, LogOut } from 'lucide-react';
-import { Providers } from './components/ui';
+import { Providers, useToast } from './components/ui';
+import { onBordyEvent } from './lib/bordySend';
+import { migrateServerDataToDevice } from './lib/localMigration';
 import { useReady, useStore } from './lib/store';
 import Dashboard from './pages/Dashboard';
 import Stock from './pages/Stock';
@@ -65,6 +67,13 @@ function Brand() {
       <span className="block mt-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-or-clair/80">{rest.join(' ') || 'Studio'}</span>
     </Link>
   );
+}
+
+function BordyToasts() {
+  const toast = useToast();
+  useEffect(() => onBordyEvent((m) => toast(m.text, m.kind === 'error' ? 'warn' : undefined)), [toast]);
+  useEffect(() => { void migrateServerDataToDevice().then((r) => { if (r?.imported) toast(`${r.imported} article(s) récupéré(s) du serveur et enregistré(s) sur cet appareil.`); }); }, []);
+  return null;
 }
 
 function Shell() {
@@ -157,7 +166,7 @@ function AuthGate() {
   if (loc.startsWith('/setup')) return <Setup />;
   if (loc === '/login') return <Login />;
   if (!storeReady || !ready || !user) return <div className="min-h-screen grid place-items-center text-gris">Chargement…</div>;
-  return <Shell />;
+  return <><BordyToasts /><Shell /></>;
 }
 
 export default function App() {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Modal, Field, useToast } from './ui';
+import { Modal, Field, useToast, NumInput } from './ui';
 import { useStore, upsert } from '../lib/store';
-import { Item, PLATFORMS, Sale, todayISO, uid, saleFees, eur2, addBusinessDays, fdate, listedPlatforms } from '../lib/domain';
+import { sendToBordy } from '../lib/bordySend';
+import { Item, PLATFORMS, Sale, todayISO, uid, saleFees, eur2, addBusinessDays, fdate, listedPlatforms, selectedMarketplaces } from '../lib/domain';
 
 export default function SellModal({ item, onClose }: { item: Item | null; onClose: () => void }) {
   const { clients, settings } = useStore((s) => s);
@@ -29,7 +30,10 @@ export default function SellModal({ item, onClose }: { item: Item | null; onClos
     };
     upsert('sales', sale);
     const platforms = { ...item.platforms }; if ((platforms as any)[f.platform]) (platforms as any)[f.platform] = { ...(platforms as any)[f.platform], on: false };
-    upsert('items', { ...item, status: 'vendu', platforms, updatedAt: new Date().toISOString() });
+    const hadMarketplaces = selectedMarketplaces(item).length > 0;
+    upsert('items', { ...item, status: 'vendu', platforms, marketplaces: [], updatedAt: new Date().toISOString() });
+    // Vendu : Bordy retire l'annonce des autres plateformes.
+    if (hadMarketplaces || item.bordy) void sendToBordy(item.id, 'fiche.updated');
     toast(others.length ? `Vendu. Pense à retirer l'annonce sur ${others.map((p) => PLATFORMS.find((x) => x.id === p)?.label).join(', ')}.` : 'Vente enregistrée.');
     onClose();
   };
@@ -45,9 +49,9 @@ export default function SellModal({ item, onClose }: { item: Item | null; onClos
             {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}<option value="main_propre">Main propre / autre</option>
           </select>
         </Field>
-        <Field label="Prix de vente (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={f.price} onChange={(e) => set('price', e.target.value)} data-testid="sell-price" /></Field>
+        <Field label="Prix de vente (€)"><NumInput value={+f.price} onChange={(n) => set('price', n)} data-testid="sell-price" /></Field>
         <Field label="Date"><input className="champ" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} /></Field>
-        <Field label="Port à ta charge (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.1" value={f.shipping} onChange={(e) => set('shipping', e.target.value)} /></Field>
+        <Field label="Port à ta charge (€)"><NumInput value={+f.shipping} onChange={(n) => set('shipping', n)} /></Field>
         <Field label="Client" className="col-span-2">
           <select className="champ" value={f.clientId} onChange={(e) => set('clientId', e.target.value)}>
             <option value="">— Nouveau client ou aucun —</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

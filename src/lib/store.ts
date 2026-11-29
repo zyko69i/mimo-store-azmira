@@ -1,9 +1,13 @@
 // État global persistant (IndexedDB) + photos.
 import { useSyncExternalStore } from 'react';
 import { get as idbGet, set as idbSet, del as idbDel, createStore } from 'idb-keyval';
-import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS, withSku } from './domain';
+import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS, withSku, LiveRow } from './domain';
 
-export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean; blankStart?: boolean }
+export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean; blankStart?: boolean;
+  /** Statuts de mise en ligne par fiche, gardés sur l'appareil (le serveur ne sert que de boîte aux lettres). */
+  live?: Record<string, LiveRow>;
+  /** Migration unique des données serveur vers l'appareil. */
+  migratedLocalV1?: string }
 const dataStore = createStore('mimo-store-azmira', 'data');
 const photoStore = createStore('mimo-store-azmira-photos', 'photos');
 const KEY = 'state-v1';
@@ -62,9 +66,29 @@ export async function initStore() {
     await persist();
   }
   ready = true; emit();
+  void requestPersistentStorage();
 }
 function randomKey() { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
-async function persist() { try { await idbSet(KEY, state, dataStore); } catch (e) { console.warn('Sauvegarde impossible', e); } }
+async function persist() { try { await idbSet(KEY, state, dataStore); return true; } catch (e) { console.warn('Sauvegarde impossible', e); return false; } }
+/** Relit la sauvegarde sur l'appareil pour confirmer qu'une fiche y est bien écrite. */
+export async function verifySaved(ids: string[]) {
+  const saved = (await idbGet(KEY, dataStore)) as State | undefined;
+  const have = new Set((saved?.items || []).map((i) => i.id));
+  return ids.every((id) => have.has(id));
+}
+export async function photoExists(id: string) { return !!(await idbGet(id, photoStore)); }
+
+// Stockage persistant : demande au navigateur (Safari iPhone compris) de ne pas effacer les données.
+export async function requestPersistentStorage(): Promise<{ persisted: boolean; usage?: number; quota?: number }> {
+  try {
+    const sm: any = (navigator as any).storage;
+    if (!sm) return { persisted: false };
+    let persisted = sm.persisted ? await sm.persisted() : false;
+    if (!persisted && sm.persist) persisted = await sm.persist();
+    const est = sm.estimate ? await sm.estimate() : {};
+    return { persisted, usage: est.usage, quota: est.quota };
+  } catch { return { persisted: false }; }
+}
 
 export function setState(fn: (s: State) => State) {
   state = fn(state); emit();
@@ -86,6 +110,19 @@ export const upsert = <K extends 'items' | 'sales' | 'clients' | 'expenses'>(key
 export const remove = (key: 'items' | 'sales' | 'clients' | 'expenses', id: string) =>
   setState((s) => ({ ...s, [key]: (s[key] as any[]).filter((x) => x.id !== id) }));
 export const updateSettings = (patch: Partial<Settings>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+export const mergeLive = (id: string, row: LiveRow) =>
+  setState((s) => {
+    const cur = (s.live || {})[id] || {};
+    const next: LiveRow = { ...cur };
+    for (const [p, v] of Object.entries(row) as [keyof LiveRow, any][]) {
+      if (!v) continue;
+      const old = cur[p];
+      if (old?.updatedAt && v.updatedAt && old.updatedAt > v.updatedAt) continue;
+      next[p] = v;
+    }
+    return { ...s, live: { ...(s.live || {}), [id]: next } };
+  });
+export const flushNow = () => { clearTimeout(saveTimer); return persist(); };
 export async function replaceAll(next: State) { state = next; emit(); await persist(); }
 export async function resetDemo() { const { demoData } = await import('./demo'); state = { ...demoData(), seeded: true, blankStart: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
 export async function clearAll() { state = emptyState(state.settings.shopKey); emit(); await persist(); }
@@ -119,4 +156,23 @@ export async function photoForUpload(id: string, maxSide = 1200) {
   const src = await loadPhoto(id); if (!src) return '';
   const blob = await (await fetch(src)).blob();
   return fileToJpeg(blob, maxSide, 0.82);
+}
+
+// ---------- Sauvegarde complète (données + photos) ----------
+export async function exportBackup() {
+  const ids = new Set<string>();
+  for (const i of state.items) for (const p of i.photos) if (!p.startsWith('/')) ids.add(p);
+  const photos: Record<string, string> = {};
+  for (const id of ids) { const v = await loadPhoto(id); if (v) photos[id] = v; }
+  return { app: 'mimo-store-azmira', version: 2, exportedAt: new Date().toISOString(), data: state, photos };
+}
+export async function importBackup(j: any) {
+  const d: State = j?.data || j;
+  if (!d || !Array.isArray(d.items) || !Array.isArray(d.sales)) throw new Error('Fichier de sauvegarde illisible.');
+  let n = 0;
+  for (const [id, v] of Object.entries((j?.photos || {}) as Record<string, string>)) {
+    if (!/^ph_[a-z0-9]+$/i.test(id) || typeof v !== 'string' || !v.startsWith('data:image/')) continue;
+    await idbSet(id, v, photoStore); photoCache.set(id, v); n++;
+  }
+  return { state: d, photos: n };
 }

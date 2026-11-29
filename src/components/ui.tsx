@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
+import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback, InputHTMLAttributes } from 'react';
 import { X, ImageOff, Check, AlertTriangle, Info } from 'lucide-react';
 import { loadPhoto } from '../lib/store';
 import { Item, MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
@@ -202,5 +202,33 @@ export async function copyText(t: string) {
 }
 export function download(name: string, content: string, type = 'text/plain') {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30_000);
+}
+
+// Champ numérique tolérant : virgule ou point, « 0,5 », saisie iPhone (clavier décimal français).
+// Remplace <input type="number"> qui vidait le champ quand on tapait une virgule sur Safari.
+export const parseNum = (raw: string | number) => {
+  const n = parseFloat(String(raw ?? '').replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+};
+const fmtNum = (n: number, blankZero: boolean) => (!n && blankZero ? '' : String(n ?? '').replace('.', ','));
+export function NumInput({ value, onChange, blankZero = true, className = 'champ num', ...rest }: { value: number; onChange: (n: number) => void; blankZero?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [txt, setTxt] = useState(fmtNum(+value || 0, blankZero));
+  useEffect(() => { if (parseNum(txt) !== (+value || 0)) setTxt(fmtNum(+value || 0, blankZero)); }, [value]);
+  return (
+    <input
+      {...rest}
+      className={className}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={txt}
+      onChange={(e) => {
+        const raw = e.target.value.replace(/[^0-9.,]/g, '');
+        if (!/^\d*([.,]\d*)?$/.test(raw)) return;
+        setTxt(raw);
+        onChange(parseNum(raw));
+      }}
+    />
+  );
 }

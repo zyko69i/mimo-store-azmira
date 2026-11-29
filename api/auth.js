@@ -16,9 +16,9 @@ const ACCESS = 'private';
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
-const sessionSecret = () => process.env.MIMO_SESSION_SECRET || '';
-const setupToken = () => process.env.MIMO_SETUP_TOKEN || '';
-const adminEmail = () => normEmail(process.env.ADMIN_EMAIL || '');
+const sessionSecret = () => (process.env.MIMO_SESSION_SECRET || '').trim();
+const setupToken = () => (process.env.MIMO_SETUP_TOKEN || '').trim();
+const adminEmail = () => normEmail((process.env.ADMIN_EMAIL || '').trim());
 
 function safeEqual(a, b) {
   const ha = createHash('sha256').update(String(a || '')).digest();

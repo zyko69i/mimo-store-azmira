@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Router, Switch, Route, Link, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
-import { LayoutDashboard, Package, PenLine, Truck, Users, Calculator, Store, Settings as Cog, Menu, X, Sparkles, Plus } from 'lucide-react';
+import { LayoutDashboard, Package, PenLine, Truck, Users, Calculator, Store, Settings as Cog, Menu, X, Sparkles, Plus, UserPlus, LogOut } from 'lucide-react';
 import { Providers } from './components/ui';
 import { useReady, useStore } from './lib/store';
 import Dashboard from './pages/Dashboard';
@@ -15,8 +15,13 @@ import Vitrine from './pages/Vitrine';
 import Boutique from './pages/Boutique';
 import Reglages from './pages/Reglages';
 import Mira from './components/Mira';
+import Login from './pages/Login';
+import Setup from './pages/Setup';
+import Invitation from './pages/Invitation';
+import Equipe from './pages/Equipe';
+import { AuthProvider, useAuth } from './lib/auth';
 
-const NAV = [
+const NAV: { href: string; label: string; icon: typeof LayoutDashboard; admin?: boolean }[] = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/stock', label: 'Stock', icon: Package },
   { href: '/annonces', label: 'Annonces', icon: PenLine },
@@ -25,14 +30,16 @@ const NAV = [
   { href: '/compta', label: 'Comptabilité', icon: Calculator },
   { href: '/vitrine', label: 'Vitrine en ligne', icon: Store },
   { href: '/reglages', label: 'Réglages', icon: Cog },
+  { href: '/equipe', label: 'Équipe', icon: UserPlus, admin: true },
 ];
 
 function NavLinks({ onPick }: { onPick?: () => void }) {
   const [loc] = useLocation();
+  const { user } = useAuth();
   const toShip = useStore((s) => s.sales.filter((x) => x.status === 'a_envoyer').length);
   return (
     <nav aria-label="Navigation principale" className="flex flex-col gap-0.5">
-      {NAV.map(({ href, label, icon: I }) => {
+      {NAV.filter((n) => !n.admin || user?.role === 'admin').map(({ href, label, icon: I }) => {
         const active = href === '/' ? loc === '/' : loc.startsWith(href) || (href === '/stock' && loc.startsWith('/article'));
         return (
           <Link key={href} href={href} onClick={onPick} data-testid={`nav-${href.slice(1) || 'accueil'}`}
@@ -92,6 +99,7 @@ function Shell() {
           <p className="flex-1 truncate text-[14px] font-semibold text-gris">{title}</p>
           <button className="btn-ligne btn-sm hidden sm:inline-flex" onClick={() => navigate('/article/nouveau')} data-testid="top-new"><Plus size={16} /> Nouvel article</button>
           <button className="btn-encre btn-sm" onClick={() => setChat((v) => !v)} aria-expanded={chat} data-testid="open-mira"><Sparkles size={16} className="text-or-clair" /> Mira</button>
+          <HeaderSession />
         </div>
       </header>
 
@@ -107,6 +115,7 @@ function Shell() {
           <Route path="/compta" component={Compta} />
           <Route path="/vitrine" component={Vitrine} />
           <Route path="/reglages" component={Reglages} />
+          <Route path="/equipe" component={Equipe} />
           <Route>
             <div className="carte p-10 text-center"><p className="font-display text-[28px]">Page introuvable</p><Link href="/" className="btn-encre mt-4">Retour au tableau de bord</Link></div>
           </Route>
@@ -117,13 +126,47 @@ function Shell() {
   );
 }
 
+function isPublic(loc: string) {
+  return loc === '/login' || loc.startsWith('/setup') || loc.startsWith('/invitation') || loc.startsWith('/boutique');
+}
+
+function HeaderSession() {
+  const { user, logout } = useAuth();
+  const [, nav] = useLocation();
+  if (!user) return null;
+  return (
+    <span className="hidden sm:flex items-center gap-2">
+      <span className="max-w-[160px] truncate text-[12px] text-gris" title={user.email}>{user.email}</span>
+      <button className="btn-ligne btn-sm" type="button" onClick={async () => { await logout(); nav('/login'); }} aria-label="Se déconnecter"><LogOut size={15} /> Sortir</button>
+    </span>
+  );
+}
+
+function AuthGate() {
+  const [loc, nav] = useLocation();
+  const storeReady = useReady();
+  const { user, ready } = useAuth();
+  useEffect(() => {
+    if (!ready) return;
+    if (!user && !isPublic(loc)) nav('/login');
+    if (user && (loc === '/login' || loc.startsWith('/setup'))) nav('/');
+  }, [ready, user, loc, nav]);
+  if (loc.startsWith('/boutique')) return <Boutique />;
+  if (loc.startsWith('/invitation')) return <Invitation />;
+  if (loc.startsWith('/setup')) return <Setup />;
+  if (loc === '/login') return <Login />;
+  if (!storeReady || !ready || !user) return <div className="min-h-screen grid place-items-center text-gris">Chargement…</div>;
+  return <Shell />;
+}
+
 export default function App() {
-  const ready = useReady();
   return (
     <Providers>
-      <Router hook={useHashLocation}>
-        {ready ? <Shell /> : <div className="min-h-screen grid place-items-center text-gris">Chargement…</div>}
-      </Router>
+      <AuthProvider>
+        <Router hook={useHashLocation}>
+          <AuthGate />
+        </Router>
+      </AuthProvider>
     </Providers>
   );
 }

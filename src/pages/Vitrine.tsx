@@ -18,7 +18,7 @@ export default function Vitrine() {
 
   const check = async () => {
     try {
-      const r = await fetch('/api/shop'); const isJson = (r.headers.get('content-type') || '').includes('json');
+      const r = await fetch('/api/shop', { credentials: 'include' }); const isJson = (r.headers.get('content-type') || '').includes('json');
       const d = isJson ? await r.json().catch(() => ({})) : {};
       if (r.status === 503) setRemote({ configured: false, error: d.error });
       else if (!r.ok || !isJson) setRemote({ configured: false, error: "Le serveur de la vitrine n'est pas joignable ici (fonctionne une fois déployé sur Vercel)." });
@@ -33,7 +33,7 @@ export default function Vitrine() {
   };
 
   const post = async (body: any) => {
-    const r = await fetch('/api/shop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/shop', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || `Erreur ${r.status}`), { status: r.status }); return d;
   };
   const publish = async () => {

@@ -45,8 +45,16 @@ export function cleanListing(text: string) {
 }
 
 export async function api<T = any>(path: string, body?: any): Promise<T> {
-  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(path, {
+    credentials: 'include',
+    ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401) {
+    if (!location.hash.startsWith('#/login') && !location.hash.startsWith('#/setup') && !location.hash.startsWith('#/invitation') && !location.hash.startsWith('#/boutique')) {
+      location.hash = '/login';
+    }
+  }
   if (!r.ok) throw new Error(data.error || 'Le serveur ne répond pas (' + r.status + ').');
   return data as T;
 }

@@ -1,0 +1,20 @@
+# Render Blueprint for MiMo Store. Deploy from the render-deploy branch.
+# Does not replace the existing Vercel setup. Secrets are optional at first:
+# without them the app still runs (Mira offline, vitrine unpublished).
+#   AGNES_API_KEY or GROQ_API_KEY or OPENAI_API_KEY or AI_GATEWAY_API_KEY — Mira online
+#   BLOB_READ_WRITE_TOKEN — publication de la vitrine (Vercel Blob)
+#   MIMO_BLOB_ACCESS=public — seulement si le store Blob est public
+services:
+  - type: web
+    name: mimo-store
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: render-deploy
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/ai
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

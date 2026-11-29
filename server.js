@@ -1,0 +1,208 @@
+// Render adapter: serves the Vite build and the existing Vercel-style
+// handlers in api/ (Web Request / Response). Additive only — api/ is unchanged.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GET as aiGet, POST as aiPost } from './api/ai.js';
+import { GET as shopGet, POST as shopPost } from './api/shop.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.resolve(__dirname, 'dist');
+const PORT = Number(process.env.PORT) || 10000;
+const HOST = '0.0.0.0';
+const MAX_BODY = 5_000_000;
+
+const API = {
+  '/api/ai': { GET: aiGet, POST: aiPost },
+  '/api/shop': { GET: shopGet, POST: shopPost },
+};
+
+const MIME = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function json(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+function collectBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        const err = new Error('Requête trop volumineuse.');
+        err.status = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function toWebRequest(req, origin) {
+  const method = (req.method || 'GET').toUpperCase();
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value == null || key === 'connection' || key === 'keep-alive' || key === 'transfer-encoding') continue;
+    headers.set(key, Array.isArray(value) ? value.join(', ') : String(value));
+  }
+  const url = origin + (req.url || '/');
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  if (!hasBody) return new Request(url, { method, headers });
+  const body = await collectBody(req);
+  return new Request(url, { method, headers, body, duplex: 'half' });
+}
+
+async function sendWebResponse(webRes, res) {
+  res.statusCode = webRes.status;
+  const hopByHop = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-encoding']);
+  webRes.headers.forEach((value, key) => {
+    if (!hopByHop.has(key.toLowerCase())) res.setHeader(key, value);
+  });
+  const buf = Buffer.from(await webRes.arrayBuffer());
+  res.setHeader('Content-Length', buf.length);
+  res.end(buf);
+}
+
+function safeFile(urlPath) {
+  const rel = decodeURIComponent(urlPath).replace(/^\/+/, '');
+  if (!rel) return path.join(DIST, 'index.html');
+  const abs = path.resolve(DIST, rel);
+  const root = DIST.endsWith(path.sep) ? DIST : DIST + path.sep;
+  if (abs !== DIST && !abs.startsWith(root)) return null;
+  return abs;
+}
+
+function cacheControl(urlPath) {
+  if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/sw.js') return 'no-store';
+  if (urlPath.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  return 'public, max-age=300';
+}
+
+function serveStatic(urlPath, res) {
+  const file = safeFile(urlPath);
+  if (!file) {
+    json(res, 400, { error: 'Chemin invalide.' });
+    return;
+  }
+  const send = (target, asIndex) => {
+    const ext = path.extname(target).toLowerCase();
+    const type = MIME[ext] || 'application/octet-stream';
+    const stream = fs.createReadStream(target);
+    stream.on('error', () => {
+      if (!res.headersSent) json(res, 500, { error: 'Lecture impossible.' });
+      else res.destroy();
+    });
+    stream.on('open', () => {
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': cacheControl(asIndex ? '/index.html' : urlPath),
+      });
+    });
+    stream.pipe(res);
+  };
+
+  fs.stat(file, (err, stat) => {
+    if (!err && stat.isFile()) {
+      send(file, false);
+      return;
+    }
+    const index = path.join(DIST, 'index.html');
+    fs.stat(index, (indexErr, indexStat) => {
+      if (indexErr || !indexStat.isFile()) {
+        json(res, 404, { error: 'Fichier introuvable.' });
+        return;
+      }
+      send(index, true);
+    });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const host = req.headers.host || `localhost:${PORT}`;
+  const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+  let pathname = '/';
+  try {
+    pathname = new URL(req.url || '/', `http://${host}`).pathname;
+  } catch {
+    json(res, 400, { error: 'URL invalide.' });
+    return;
+  }
+  if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+
+  if (pathname.startsWith('/api')) {
+    const handlers = API[pathname];
+    if (!handlers) {
+      json(res, 404, { error: 'Route API inconnue.' });
+      return;
+    }
+    const method = (req.method || 'GET').toUpperCase();
+    const handler = handlers[method];
+    if (!handler) {
+      res.setHeader('Allow', Object.keys(handlers).join(', '));
+      json(res, 405, { error: 'Méthode non autorisée.' });
+      return;
+    }
+    try {
+      const webReq = await toWebRequest(req, `${proto}://${host}`);
+      await sendWebResponse(await handler(webReq), res);
+    } catch (err) {
+      const status = err?.status || 500;
+      if (!res.headersSent) json(res, status, { error: err?.message || 'Erreur serveur.' });
+      else res.destroy();
+    }
+    return;
+  }
+
+  if ((req.method || 'GET').toUpperCase() !== 'GET' && (req.method || 'GET').toUpperCase() !== 'HEAD') {
+    json(res, 405, { error: 'Méthode non autorisée.' });
+    return;
+  }
+  serveStatic(pathname, res);
+});
+
+server.keepAliveTimeout = 120_000;
+
+function shutdown() {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 8_000).unref();
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+  console.error('dist/index.html est introuvable. Lancez npm run build avant npm start.');
+  process.exit(1);
+}
+
+server.listen(PORT, HOST, () => {
+  console.log(`MiMo Store écoute sur http://${HOST}:${PORT}`);
+});

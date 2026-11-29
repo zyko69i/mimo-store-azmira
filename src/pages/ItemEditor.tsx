@@ -3,9 +3,10 @@ import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal } from '../components/ui';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus } from '../components/ui';
+import { useBordyStatus } from '../lib/bordyStatus';
 import SellModal from '../components/SellModal';
 
 const SLOTS = ['Devant', 'Dos', 'Étiquette', 'Détail', 'Défaut', 'Autre'];
@@ -25,6 +26,8 @@ export default function ItemEditor({ id }: { id: string }) {
   const autoAnalyzed = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm(); const toast = useToast();
+  const { mergeItem } = useBordyStatus();
+  const sendTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (isNew) setIt(blankItem(getState().items, settings));
@@ -37,6 +40,21 @@ export default function ItemEditor({ id }: { id: string }) {
     const cur = it.platforms[p] || { on: false };
     const next = { ...cur, ...patch }; if (patch.on && !cur.on) { next.since = todayISO(); next.price = next.price || it.price; }
     set('platforms', { ...it.platforms, [p]: next });
+  };
+  const toggleMarketplace = (id: MarketplaceId, on: boolean) => {
+    const next = on
+      ? (selectedMarketplaces(it).includes(id) ? selectedMarketplaces(it) : [...selectedMarketplaces(it), id])
+      : selectedMarketplaces(it).filter((x) => x !== id);
+    set('marketplaces', next);
+    const saved = !isNew && !!getState().items.find((x) => x.id === it.id) && it.title.trim();
+    if (!saved) return;
+    if (sendTimer.current) window.clearTimeout(sendTimer.current);
+    sendTimer.current = window.setTimeout(() => {
+      const current = getState().items.find((x) => x.id === it.id);
+      const row = { ...(current || it), ...it, marketplaces: next, title: it.title.trim(), updatedAt: new Date().toISOString() };
+      upsert('items', row);
+      void sendToBordy(row, 'fiche.updated');
+    }, 700);
   };
   const hint = offlinePriceHint(it, settings);
   const margin = it.price - it.buyPrice; const marginPct = it.price ? (margin / it.price) * 100 : 0;
@@ -93,12 +111,13 @@ export default function ItemEditor({ id }: { id: string }) {
         const data = await downscale(id, 1200, 0.82);
         if (data) photos.push(data);
       }
-      await api('/api/bordy', {
+      const data = await api<any>('/api/bordy', {
         event, id: row.id, title: row.title, description: row.description || row.details,
         price: row.price, brand: row.brand, category: row.category, size: row.size,
         color: row.color, material: row.material, condition: row.condition,
-        photos, createdAt: row.createdAt,
+        photos, createdAt: row.createdAt, platforms: selectedMarketplaces(row),
       });
+      if (data?.statuses) mergeItem(row.id, data.statuses);
       const received = { status: 'received' as const, at: new Date().toISOString() };
       upsert('items', { ...sending, bordy: received });
       setIt((x) => (x && x.id === row.id ? { ...x, bordy: received } : x));
@@ -143,12 +162,13 @@ export default function ItemEditor({ id }: { id: string }) {
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
     if (!prev || prev.price !== it.price) history = [...history, { date: todayISO(), price: it.price }];
+    const marketplaces = selectedMarketplaces(it);
     const anyOn = PLATFORMS.some((p) => it.platforms[p.id]?.on);
     let status: ItemStatus = it.status;
     if (status !== 'vendu' && status !== 'reserve' && status !== 'brouillon') status = anyOn ? 'en_ligne' : 'stock';
     // photos supprimées : nettoyage
     prev?.photos.filter((p) => !it.photos.includes(p)).forEach((p) => deletePhoto(p));
-    const row = { ...it, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
+    const row = { ...it, marketplaces, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
     upsert('items', row); setDirty(false);
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
     if (go) {
@@ -162,7 +182,7 @@ export default function ItemEditor({ id }: { id: string }) {
     it.photos.forEach((p) => deletePhoto(p)); remove('items', it.id); toast('Article supprimé.'); navigate('/stock');
   };
   const duplicate = () => {
-    const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), bordy: undefined };
+    const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, marketplaces: [], priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), bordy: undefined };
     upsert('items', copy); toast(`Copie créée : ${copy.ref} (sans photos).`); navigate('/article/' + copy.id);
   };
   const estimate = async () => {
@@ -183,6 +203,7 @@ export default function ItemEditor({ id }: { id: string }) {
           {it.bordy?.status === 'sending' && <p className="mt-1 text-[13px] font-semibold text-or-fonce">Envoyé à Bordy</p>}
           {it.bordy?.status === 'received' && <p className="mt-1 text-[13px] font-semibold text-sauge">Bordy a reçu</p>}
           {it.bordy?.status === 'error' && <p className="mt-1 text-[13px] font-semibold text-terre">Envoi à Bordy échoué — tu peux réessayer</p>}
+          <div className="mt-2"><PlatformLiveStatus item={it} /></div>
         </div>
         {!isNew && (
           <div className="flex flex-wrap gap-2">
@@ -285,29 +306,38 @@ export default function ItemEditor({ id }: { id: string }) {
           </section>
 
           <section className="carte p-5">
-            <h2 className="text-[16px] font-semibold">Où c'est en ligne</h2>
-            <p className="text-[13px] text-gris mt-1">Rien n'est publié automatiquement : coche quand l'annonce est en ligne, colle le lien si tu l'as.</p>
+            <h2 className="text-[16px] font-semibold">Plateformes</h2>
+            <p className="text-[13px] text-gris mt-1">Coche simplement Vinted, Leboncoin ou Facebook : Bordy s’occupe de la mise en ligne. L’indicateur passe à « En attente » puis « En ligne » ou « Hors ligne ».</p>
+            <div className="mt-3"><PlatformLiveStatus item={it} /></div>
             <ul className="mt-3 space-y-2">
-              {PLATFORMS.map((p) => {
-                const l = it.platforms[p.id] || { on: false };
+              {MARKETPLACES.map((p) => {
+                const on = selectedMarketplaces(it).includes(p.id);
                 return (
-                  <li key={p.id} className={`rounded-md border p-3 ${l.on ? 'border-transparent bg-white shadow-carte' : 'border-trait'}`}>
+                  <li key={p.id} className={`rounded-md border p-3 ${on ? 'border-transparent bg-white shadow-carte' : 'border-trait'}`}>
                     <label className="flex items-center gap-3 min-h-[36px]">
-                      <input type="checkbox" className="h-5 w-5 accent-[#1B1A17]" checked={!!l.on} onChange={(e) => setPlat(p.id, { on: e.target.checked })} data-testid={`plat-${p.id}`} />
+                      <input type="checkbox" className="h-5 w-5 accent-[#1B1A17]" checked={on} onChange={(e) => toggleMarketplace(p.id, e.target.checked)} data-testid={`plat-${p.id}`} />
                       <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
                       <span className="flex-1 font-medium">{p.label}</span>
-                      {l.on && l.since && <span className="text-[12px] text-gris num">depuis le {fdate(l.since)}</span>}
                     </label>
-                    {l.on && p.id !== 'vitrine' && (
-                      <div className="grid grid-cols-[110px_1fr] gap-2 mt-2">
-                        <input className="champ num" type="number" aria-label={`Prix sur ${p.label}`} value={l.price || ''} onChange={(e) => setPlat(p.id, { price: +e.target.value })} placeholder="Prix" />
-                        <input className="champ" type="url" aria-label={`Lien ${p.label}`} value={l.url || ''} onChange={(e) => setPlat(p.id, { url: e.target.value })} placeholder="Lien de l'annonce" />
-                      </div>
-                    )}
                   </li>
                 );
               })}
             </ul>
+            <div className="mt-4 pt-3 border-t border-trait">
+              <p className="text-[13px] text-gris mb-2">Vitrine MiMo (boutique en ligne), à activer toi-même.</p>
+              {(() => {
+                const v = it.platforms.vitrine || { on: false };
+                const p = PLATFORMS.find((x) => x.id === 'vitrine')!;
+                return (
+                  <label className={`flex items-center gap-3 min-h-[36px] rounded-md border p-3 ${v.on ? 'border-transparent bg-white shadow-carte' : 'border-trait'}`}>
+                    <input type="checkbox" className="h-5 w-5 accent-[#1B1A17]" checked={!!v.on} onChange={(e) => setPlat('vitrine', { on: e.target.checked })} data-testid="plat-vitrine" />
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
+                    <span className="flex-1 font-medium">{p.label}</span>
+                    {v.on && v.since && <span className="text-[12px] text-gris num">depuis le {fdate(v.since)}</span>}
+                  </label>
+                );
+              })()}
+            </div>
           </section>
 
           <section className="carte p-5 space-y-3">

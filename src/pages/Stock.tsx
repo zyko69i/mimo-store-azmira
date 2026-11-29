@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween } from '../lib/domain';
-import { Photo, initials, PlatformDots, StatusBadge, Empty, Segmented } from '../components/ui';
+import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces } from '../lib/domain';
+import { Photo, initials, PlatformLiveStatus, StatusBadge, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
 type F = 'tous' | 'stock' | 'en_ligne' | 'vendu' | 'brouillon';
@@ -23,7 +23,7 @@ export default function Stock() {
   const list = useMemo(() => {
     const n = norm(q);
     let r = items.filter((i) => (f === 'tous' ? i.status !== 'vendu' : f === 'stock' ? i.status === 'stock' || i.status === 'reserve' : i.status === f));
-    if (plat) r = r.filter((i) => plat === 'aucune' ? !PLATFORMS.some((p) => i.platforms?.[p.id]?.on) : i.platforms?.[plat as 'vinted']?.on);
+    if (plat) r = r.filter((i) => plat === 'aucune' ? !selectedMarketplaces(i).length && !PLATFORMS.some((p) => i.platforms?.[p.id]?.on) : selectedMarketplaces(i).includes(plat as any) || !!i.platforms?.[plat as 'vinted']?.on);
     if (cat) r = r.filter((i) => i.category === cat);
     if (n) r = r.filter((i) => norm([i.ref, i.title, i.brand, i.category, i.size, i.color, i.location, i.sku].join(' ')).includes(n));
     const by: Record<string, (a: Item, b: Item) => number> = {
@@ -94,7 +94,7 @@ export default function Stock() {
                 <div className="mt-auto px-3 pb-3 space-y-2">
                   <div className="flex items-baseline justify-between"><span className="text-[18px] font-semibold num">{eur(i.price)}</span><span className="text-[12px] text-gris num">marge {Math.round(itemMarginPct(i))} %</span></div>
                   <div className="flex items-center justify-between gap-2">
-                    <PlatformDots item={i} />
+                    <PlatformLiveStatus item={i} compact />
                     {i.status !== 'vendu' && <button className="text-[13px] font-semibold text-or-fonce hover:underline min-h-[32px]" onClick={() => setSelling(i)} data-testid={`sell-${i.id}`}>Vendu</button>}
                   </div>
                   {since && i.status !== 'vendu' && <p className="text-[12px] text-gris num">En ligne depuis {daysBetween(since, today)} j · {i.views} vues</p>}
@@ -113,7 +113,7 @@ export default function Stock() {
               {list.map((i) => (
                 <tr key={i.id} className="border-b border-trait last:border-0 hover:bg-white/60">
                   <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref} · {i.brand}</span></span></button></td>
-                  <td className="p-3"><StatusBadge s={i.status} /></td><td className="p-3"><PlatformDots item={i} /></td>
+                  <td className="p-3"><StatusBadge s={i.status} /></td><td className="p-3"><PlatformLiveStatus item={i} compact /></td>
                   <td className="p-3 text-right num text-gris">{eur(i.buyPrice)}</td><td className="p-3 text-right num font-semibold">{eur(i.price)}</td><td className="p-3 text-gris">{i.location || '—'}</td>
                   <td className="p-3 text-right">{i.status !== 'vendu' && <button className="btn-ligne btn-sm" onClick={() => setSelling(i)}>Vendu</button>}</td>
                 </tr>

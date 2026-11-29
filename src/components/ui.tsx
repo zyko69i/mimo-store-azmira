@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
 import { X, ImageOff, Check, AlertTriangle } from 'lucide-react';
 import { loadPhoto } from '../lib/store';
-import { Item, PLATFORMS, STATUS_LABEL, ItemStatus } from '../lib/domain';
+import { Item, MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
+import { useBordyStatus } from '../lib/bordyStatus';
 
 export function Photo({ id, alt, className = '', fallback }: { id?: string; alt: string; className?: string; fallback?: string }) {
   const [src, setSrc] = useState(id && id.startsWith('/') ? id : '');
@@ -97,6 +98,53 @@ export function PlatformDots({ item, size = 'sm' }: { item: Item; size?: 'sm' | 
 const STATUS_STYLE: Record<ItemStatus, string> = {
   brouillon: 'bg-encre/5 text-gris', stock: 'bg-or-clair text-or-fonce', en_ligne: 'bg-sauge-clair text-sauge', reserve: 'bg-[#E6E2F0] text-[#4F4672]', vendu: 'bg-encre text-creme',
 };
+const LIVE_STYLE: Record<string, string> = {
+  online: 'bg-sauge-clair text-sauge',
+  pending: 'bg-or-clair text-or-fonce',
+  offline: 'bg-encre/5 text-gris',
+  error: 'bg-terre/15 text-terre',
+};
+const LIVE_LABEL: Record<string, string> = {
+  online: 'En ligne', pending: 'En attente', offline: 'Hors ligne', error: 'Erreur',
+};
+
+export function PlatformLiveStatus({ item, compact = false }: { item: Item; compact?: boolean }) {
+  const { statuses } = useBordyStatus();
+  const selected = selectedMarketplaces(item);
+  const row = statuses[item.id] || {};
+  const sent = item.bordy?.status === 'received' || item.bordy?.status === 'sending' || item.bordy?.status === 'sent';
+  const shown = MARKETPLACES.filter((p) => {
+    const st = row[p.id]?.status;
+    if (selected.includes(p.id)) return true;
+    return !!st && st !== 'offline';
+  });
+  if (!shown.length) return <span className="text-[12px] text-gris">Aucune plateforme cochée</span>;
+  return (
+    <ul className={`flex flex-wrap ${compact ? 'gap-1' : 'gap-1.5'}`} aria-label="Mise en ligne">
+      {shown.map((p) => {
+        const entry = row[p.id];
+        const checked = selected.includes(p.id);
+        let status = entry?.status;
+        if (!status) status = (sent && checked) ? 'pending' : 'offline';
+        const label = LIVE_LABEL[status] || 'Hors ligne';
+        const title = [p.label, label, entry?.message].filter(Boolean).join(' — ');
+        const cls = `pastille ${LIVE_STYLE[status] || LIVE_STYLE.offline} ${checked ? '' : 'opacity-60'} ${compact ? '!text-[10px]' : ''}`;
+        const inner = <><span className="inline-block h-1.5 w-1.5 rounded-sm" style={{ background: p.color }} />{p.short} · {label}</>;
+        return (
+          <li key={p.id}>
+            {status === 'online' && entry?.url ? (
+              <a className={cls} href={entry.url} target="_blank" rel="noreferrer" title={title} onClick={(e) => e.stopPropagation()}>{inner}</a>
+            ) : (
+              <span className={cls} title={title}>{inner}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+
 export const StatusBadge = ({ s }: { s: ItemStatus }) => <span className={`pastille ${STATUS_STYLE[s]}`}>{STATUS_LABEL[s]}</span>;
 
 export function Empty({ title, text, action }: { title: string; text: string; action?: ReactNode }) {

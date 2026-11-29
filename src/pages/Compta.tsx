@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Download, Trash2 } from 'lucide-react';
 import { useStore, upsert, remove, updateSettings } from '../lib/store';
-import { EXPENSE_CATEGORIES, Expense, eur2, eur, fdate, saleProfit, todayISO, uid } from '../lib/domain';
+import { EXPENSE_CATEGORIES, Expense, eur2, eur, fdate, saleProfit, thresholdPercent, todayISO, uid, urssafDue } from '../lib/domain';
 import { Modal, Field, Stat, useConfirm, useToast, download } from '../components/ui';
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
@@ -21,13 +21,13 @@ export default function Compta() {
     const k = `${year}-${String(i + 1).padStart(2, '0')}`;
     const s = ys.filter((x) => x.date.startsWith(k)); const e = ye.filter((x) => x.date.startsWith(k) && x.category !== 'Achat de stock');
     const ca = s.reduce((a, x) => a + x.price, 0); const dep = e.reduce((a, x) => a + x.amount, 0);
-    const urssaf = ca * (settings.urssafRate + (settings.vl ? settings.vlRate : 0)) / 100;
+    const urssaf = urssafDue(ca, settings);
     return { m, k, n: s.length, ca, profit: s.reduce((a, x) => a + saleProfit(x), 0) - dep, dep, urssaf };
   }), [ys, ye, settings, year]);
   const ca = rows.reduce((a, r) => a + r.ca, 0); const urssaf = rows.reduce((a, r) => a + r.urssaf, 0);
   const profit = rows.reduce((a, r) => a + r.profit, 0);
   const stockBuy = ye.filter((e) => e.category === 'Achat de stock').reduce((a, e) => a + e.amount, 0);
-  const pctSeuil = Math.min(100, (ca / settings.caThreshold) * 100);
+  const pctSeuil = thresholdPercent(ca, settings);
 
   const saveExp = () => {
     if (!exp || !exp.label.trim() || !(exp.amount > 0)) return toast('Libellé et montant requis.', 'warn');

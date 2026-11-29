@@ -14,7 +14,7 @@ Studio de revente multi-plateformes (Vinted, Leboncoin, Facebook Marketplace et 
 - **Mira** : assistante qui connaît le stock, les ventes et les envois. Sans clé IA, elle répond en mode hors-ligne (bilan, colis, articles qui traînent, annonces à publier).
 - **Réglages** : boutique, frais par plateforme, règles (délai, marge minimale, baisse suggérée), sauvegarde/restauration JSON, données de démo.
 
-Les données sont enregistrées dans le navigateur (IndexedDB). Pense à exporter une sauvegarde régulièrement.
+Les données sont enregistrées dans le navigateur (IndexedDB). L'export JSON inclut les photos importées. Pense à sauvegarder régulièrement.
 
 ## Stack
 
@@ -23,16 +23,33 @@ Vite, React 18, TypeScript, Tailwind CSS, fonctions serverless Vercel (`api/`), 
 ## Déploiement sur Vercel
 
 1. Sur [vercel.com/new](https://vercel.com/new), importe le dépôt GitHub `mimo-store-azmira` (preset Vite détecté automatiquement).
-2. Déploie. L'application fonctionne déjà entièrement (hors IA et vitrine publique partagée).
+2. Déploie. Le stock, les ventes et la comptabilité marchent tout de suite sur l'appareil. L'IA en ligne et la vitrine partagée attendent les variables ci-dessous.
 
-### Variables d'environnement (facultatives)
+### Variables d'environnement
+
+La publication de la vitrine et Mira en ligne exigent l'empreinte de la clé de boutique. Sans elle, les routes refusent l'appel (l'application continue en mode hors-ligne). La clé elle-même reste dans le navigateur (Réglages) : seule son empreinte est sur le serveur. Ne commite jamais la clé ni l'empreinte.
 
 | Variable | Rôle |
 | --- | --- |
+| `MIMO_SHOP_KEY_HASH` | Empreinte SHA-256 de la clé de boutique. Obligatoire pour publier et pour appeler l'IA. |
 | `AGNES_API_KEY`, `GROQ_API_KEY` ou `OPENAI_API_KEY` | Active l'assistante Mira (une seule suffit, testées dans cet ordre). |
-| `AI_GATEWAY_API_KEY` | Alternative : Vercel AI Gateway (ou OIDC automatique si l'AI Gateway est activé sur le projet). |
+| `AI_GATEWAY_API_KEY` | Alternative : clé Vercel AI Gateway. Sinon, le serveur utilise `VERCEL_OIDC_TOKEN` (posé par Vercel, jamais envoyé par le navigateur). |
 | `BLOB_READ_WRITE_TOKEN` | Ajouté automatiquement quand tu crées un store Blob (Storage → Create → Blob → Connect au projet). Active la vitrine publique. |
 | `MIMO_BLOB_ACCESS` | Mettre `public` si le store Blob est public (par défaut : privé). |
+
+#### Générer `MIMO_SHOP_KEY_HASH`
+
+Dans Réglages, copie la clé de boutique (48 caractères hexadécimaux), puis sur ton ordinateur :
+
+```bash
+node --input-type=module -e "import {createHash} from 'node:crypto'; const key=process.argv[1]; if(!/^[a-f0-9]{48}$/.test(key)) { console.error('La clé doit faire 48 caractères hexadécimaux.'); process.exit(1);} console.log(createHash('sha256').update('mimo-shop-v1:'+key).digest('hex'));" TA_CLE
+```
+
+Colle la ligne affichée (64 caractères hexadécimaux) dans `MIMO_SHOP_KEY_HASH` sur Vercel → Settings → Environment Variables, pour Production (et Preview si tu t'en sers). Redéploie ensuite. Le premier navigateur venu ne peut plus revendiquer la vitrine.
+
+#### Plafond Vercel AI Gateway
+
+Si Mira passe par Vercel AI Gateway, pose un budget : sans plafond, la dépense de la passerelle n'est pas bornée. Ouvre [AI Gateway → Budgets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets), ajoute un budget de projet (montant en dollars, renouvellement mensuel). Le contrôle se fait avant chaque appel. Ce budget ne couvre pas une clé fournisseur personnelle (`AGNES_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) : dans ce cas, fixe aussi le plafond chez le fournisseur.
 
 Après avoir ajouté une variable, redéploie le projet.
 
@@ -40,6 +57,7 @@ Après avoir ajouté une variable, redéploie le projet.
 
 ```bash
 npm install
+npm test
 npm run dev
 ```
 

@@ -1,18 +1,12 @@
 // MiMo Store Azmira — assistante Mira (IA) sur Vercel.
+// Réservée à l'appareil du vendeur : en-tête x-mimo-key, empreinte MIMO_SHOP_KEY_HASH.
 // Fournisseurs compatibles OpenAI, par ordre de priorité :
-//   AGNES_API_KEY · GROQ_API_KEY · OPENAI_API_KEY · Vercel AI Gateway (AI_GATEWAY_API_KEY ou OIDC Vercel)
-// Aucune clé ne doit être écrite dans le code : tout passe par les variables d'environnement Vercel.
-import { json, readJson, clean, rateLimited } from './_lib/http.js';
+//   AGNES_API_KEY · GROQ_API_KEY · OPENAI_API_KEY · Vercel AI Gateway (AI_GATEWAY_API_KEY ou VERCEL_OIDC_TOKEN)
+// Le jeton OIDC n'est jamais lu depuis la requête. Aucune clé dans le code.
+import { json, readJson, clean, fail, clientError, authorizeShop, rateLimited } from './_lib/http.js';
+import { resolveProvider } from './_lib/provider.js';
 
-function provider(request) {
-  const env = process.env;
-  if (env.AGNES_API_KEY) return { name: 'Agnes AI', base: 'https://apihub.agnes-ai.com/v1', key: env.AGNES_API_KEY, model: env.AGNES_MODEL || 'agnes-3.0-flash' };
-  if (env.GROQ_API_KEY) return { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: env.GROQ_API_KEY, model: env.GROQ_MODEL || 'openai/gpt-oss-20b' };
-  if (env.OPENAI_API_KEY) return { name: 'OpenAI', base: 'https://api.openai.com/v1', key: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-4.1-mini' };
-  const gw = env.AI_GATEWAY_API_KEY || request.headers.get('x-vercel-oidc-token') || env.VERCEL_OIDC_TOKEN;
-  if (gw) return { name: 'Vercel AI Gateway', base: 'https://ai-gateway.vercel.sh/v1', key: gw, model: env.AI_GATEWAY_MODEL || 'openai/gpt-4.1-mini' };
-  return null;
-}
+export const AI_LIMITS = { messages: 6, messageChars: 1000, contextChars: 4000, bodyChars: 48_000 };
 
 const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter).
 Tu parles français, avec un ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
@@ -33,6 +27,22 @@ Remise sur les lots : plus vous en prenez, plus la réduction est grande !
 Puis 4 à 6 hashtags pertinents sur une seule ligne.
 Adapte légèrement le ton à la plateforme demandée (Vinted : mode et lots ; Leboncoin : précis, remise en main propre possible ; Facebook : direct et local).`;
 
+export function normalizeChat(body = {}) {
+  const history = (Array.isArray(body.messages) ? body.messages : [])
+    .slice(-AI_LIMITS.messages)
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+    .map((m) => ({ role: m.role, content: clean(m.content, AI_LIMITS.messageChars) }))
+    .filter((m) => m.content);
+  return { history, context: clean(body.context, AI_LIMITS.contextChars) };
+}
+
+function redact(value) {
+  return String(value || '')
+    .replace(/sk-[A-Za-z0-9_\-]{6,}/g, 'sk-***')
+    .replace(/Bearer\s+\S+/gi, 'Bearer ***')
+    .slice(0, 300);
+}
+
 async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonMode = false } = {}) {
   const body = { model: p.model, messages, max_tokens: maxTokens, temperature };
   if (jsonMode) body.response_format = { type: 'json_object' };
@@ -45,14 +55,16 @@ async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonM
     if (r.status === 429 && attempt === 0) { await new Promise((s) => setTimeout(s, 2500)); continue; }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
+      console.error('fournisseur IA', p.name, r.status, redact(data?.error?.message));
       const msg = r.status === 429 ? 'Trop de demandes en ce moment, réessaie dans une minute.'
+        : r.status === 402 ? "Le plafond d'usage de l'IA est atteint. Réessaie plus tard."
         : r.status === 401 || r.status === 403 ? 'La clé IA est refusée par le fournisseur.'
-        : (data?.error?.message || 'Le fournisseur IA ne répond pas.');
-      throw Object.assign(new Error(msg), { status: 502 });
+        : 'Le fournisseur IA ne répond pas.';
+      throw fail(502, msg);
     }
     return String(data?.choices?.[0]?.message?.content || '').trim();
   }
-  throw Object.assign(new Error('Trop de demandes en ce moment, réessaie dans une minute.'), { status: 502 });
+  throw fail(502, 'Trop de demandes en ce moment, réessaie dans une minute.');
 }
 
 function describeItem(a = {}) {
@@ -70,24 +82,32 @@ function parseJson(text) {
   try { return JSON.parse(m[0].replace(/[“”]/g, '"').replace(/,\s*}/g, '}')); } catch { return null; }
 }
 
+function gate(request) {
+  if (rateLimited(request, 20)) return json(429, { error: 'Trop de demandes, patiente une minute.' });
+  const denied = authorizeShop(request);
+  if (denied) return clientError(denied, 'Erreur interne.');
+  if (rateLimited(request, 20, 60_000, 'ai-key')) return json(429, { error: 'Trop de demandes, patiente une minute.' });
+  return null;
+}
+
 export async function GET(request) {
-  const p = provider(request);
+  const blocked = gate(request);
+  if (blocked) return blocked;
+  const p = resolveProvider();
   return json(200, { ok: !!p, provider: p?.name || null, model: p?.model || null });
 }
 
 export async function POST(request) {
-  if (rateLimited(request, 40)) return json(429, { error: 'Trop de demandes, patiente une minute.' });
+  const blocked = gate(request);
+  if (blocked) return blocked;
   const action = new URL(request.url).searchParams.get('action') || 'chat';
-  const p = provider(request);
+  const p = resolveProvider();
   if (!p) return json(503, { error: "Aucune IA n'est configurée. Ajoute AGNES_API_KEY, GROQ_API_KEY, OPENAI_API_KEY ou active Vercel AI Gateway dans les variables d'environnement du projet Vercel." });
   try {
-    const body = await readJson(request);
+    const body = await readJson(request, AI_LIMITS.bodyChars);
     if (action === 'chat') {
-      const history = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
-        .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
-        .map((m) => ({ role: m.role, content: clean(m.content, 2000) }));
+      const { history, context } = normalizeChat(body);
       if (!history.length) return json(400, { error: 'Message vide.' });
-      const context = clean(body.context, 12000);
       const text = await complete(p, [
         { role: 'system', content: PERSONA + (context ? '\n\nContexte de la boutique (calculé par l\'application) :\n' + context : '') },
         ...history,
@@ -113,6 +133,6 @@ export async function POST(request) {
     }
     return json(404, { error: 'Action IA inconnue.' });
   } catch (e) {
-    return json(e.status || 500, { error: e.message || 'Erreur IA.' });
+    return clientError(e, 'Erreur interne.');
   }
 }

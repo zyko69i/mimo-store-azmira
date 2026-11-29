@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Send, Sparkles } from 'lucide-react';
-import { getState, useStore } from '../lib/store';
+import { getState, shopKeyHeaders, useStore } from '../lib/store';
 import { eur, saleProfit, shipDeadline, staleInfo, todayISO, fdate, listedPlatforms } from '../lib/domain';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -46,9 +46,13 @@ export default function Mira({ open, onClose }: { open: boolean; onClose: () => 
     if (offline) { setMsgs([...next, { role: 'assistant', content: localAnswer(q) }]); return; }
     setBusy(true);
     try {
-      const r = await fetch('/api/ai?action=chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, context: JSON.stringify(summary()) }) });
+      const r = await fetch('/api/ai?action=chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...shopKeyHeaders() }, body: JSON.stringify({ messages: next, context: JSON.stringify(summary()) }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { if (r.status === 503 || r.status === 404 || r.status >= 500) setOffline(true); setMsgs([...next, { role: 'assistant', content: localAnswer(q) + (r.status === 429 ? '\n\n(Trop de demandes, réponse calculée sur l’appareil.)' : '') }]); }
+      if (!r.ok) {
+        const local = localAnswer(q);
+        if (r.status === 401 || r.status === 403 || r.status === 503) setMsgs([...next, { role: 'assistant', content: `${d.error || 'Mira en ligne est indisponible.'}\n\n${local}` }]);
+        else { if (r.status === 404 || r.status >= 500) setOffline(true); setMsgs([...next, { role: 'assistant', content: local + (r.status === 429 ? '\n\n(Trop de demandes, réponse calculée sur l’appareil.)' : '') }]); }
+      }
       else setMsgs([...next, { role: 'assistant', content: d.text }]);
     } catch { setOffline(true); setMsgs([...next, { role: 'assistant', content: localAnswer(q) }]); }
     setBusy(false);

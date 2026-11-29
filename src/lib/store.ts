@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { get as idbGet, set as idbSet, del as idbDel, createStore } from 'idb-keyval';
 import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS } from './domain';
 import { demoData } from './demo';
+import { classifySaved, ensureShopKey } from './persist';
 
 export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean }
 const dataStore = createStore('mimo-store-azmira', 'data');
@@ -11,29 +12,56 @@ const KEY = 'state-v1';
 
 let state: State = { items: [], sales: [], clients: [], expenses: [], settings: DEFAULT_SETTINGS };
 let ready = false;
+let persistBlocked = false;
+let loadError = '';
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
-let saveTimer: any;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+const READ_ERROR = "Impossible de lire les données enregistrées sur cet appareil. Par sécurité, rien n'est réécrit : recharge la page. Tant que ce message est affiché, les modifications ne sont pas enregistrées.";
+
+function blockWrites(message: string) {
+  persistBlocked = true;
+  loadError = message;
+  state = { items: [], sales: [], clients: [], expenses: [], settings: { ...DEFAULT_SETTINGS, shopKey: '' } };
+}
 
 export async function initStore() {
+  let mustPersist = false;
   try {
     const saved = (await idbGet(KEY, dataStore)) as State | undefined;
-    if (saved && Array.isArray(saved.items)) {
-      state = { ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings, fees: { ...DEFAULT_SETTINGS.fees, ...(saved.settings?.fees || {}) } } };
-    } else {
+    const kind = classifySaved(saved);
+    if (kind === 'saved') {
+      const kept = saved as State;
+      state = { ...kept, settings: { ...DEFAULT_SETTINGS, ...kept.settings, fees: { ...DEFAULT_SETTINGS.fees, ...(kept.settings?.fees || {}) } } };
+    } else if (kind === 'seed') {
       state = { ...demoData(), seeded: true };
-      await persist();
+      mustPersist = true;
+    } else {
+      blockWrites("Les données enregistrées sur cet appareil sont illisibles. Par sécurité, rien n'est réécrit : recharge la page. Tant que ce message est affiché, les modifications ne sont pas enregistrées.");
     }
   } catch {
-    state = { ...demoData(), seeded: true };
+    blockWrites(READ_ERROR);
   }
-  if (!state.settings.shopKey) state.settings = { ...state.settings, shopKey: randomKey() };
+  if (!persistBlocked) {
+    const keyed = ensureShopKey(state.settings, randomKey);
+    state.settings = keyed.settings;
+    if (keyed.created) mustPersist = true;
+    if (mustPersist) await persist();
+  }
   ready = true; emit();
 }
 function randomKey() { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
-async function persist() { try { await idbSet(KEY, state, dataStore); } catch (e) { console.warn('Sauvegarde impossible', e); } }
+async function persist() {
+  if (persistBlocked) return;
+  try { await idbSet(KEY, state, dataStore); } catch (e) { console.warn('Sauvegarde impossible', e); }
+}
+
+export const savingBlocked = () => persistBlocked;
+export const loadErrorMessage = () => loadError;
 
 export function setState(fn: (s: State) => State) {
+  if (persistBlocked) return;
   state = fn(state); emit();
   clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150);
 }
@@ -42,6 +70,11 @@ export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => sel(state));
 }
 export const useReady = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => ready);
+export const useLoadError = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => loadError);
+export function shopKeyHeaders(): Record<string, string> {
+  const key = state.settings.shopKey;
+  return key ? { 'x-mimo-key': key } : {};
+}
 
 // ---------- Actions ----------
 export const upsert = <K extends 'items' | 'sales' | 'clients' | 'expenses'>(key: K, row: State[K][number]) =>
@@ -53,19 +86,56 @@ export const upsert = <K extends 'items' | 'sales' | 'clients' | 'expenses'>(key
 export const remove = (key: 'items' | 'sales' | 'clients' | 'expenses', id: string) =>
   setState((s) => ({ ...s, [key]: (s[key] as any[]).filter((x) => x.id !== id) }));
 export const updateSettings = (patch: Partial<Settings>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
-export async function replaceAll(next: State) { state = next; emit(); await persist(); }
-export async function resetDemo() { state = { ...demoData(), seeded: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
-export async function clearAll() { state = { items: [], sales: [], clients: [], expenses: [], settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
+function assertWritable() {
+  if (persistBlocked) throw new Error(loadError || READ_ERROR);
+}
+export async function replaceAll(next: State) { assertWritable(); state = next; emit(); await persist(); }
+export async function resetDemo() { assertWritable(); state = { ...demoData(), seeded: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
+export async function clearAll() { assertWritable(); state = { items: [], sales: [], clients: [], expenses: [], settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }
 
 // ---------- Photos ----------
 const photoCache = new Map<string, string>();
-export async function savePhoto(dataUrl: string) { const id = 'ph_' + Math.random().toString(36).slice(2, 12); await idbSet(id, dataUrl, photoStore); photoCache.set(id, dataUrl); return id; }
+export async function savePhoto(dataUrl: string) {
+  if (persistBlocked) throw new Error(loadError || READ_ERROR);
+  const id = 'ph_' + Math.random().toString(36).slice(2, 12); await idbSet(id, dataUrl, photoStore); photoCache.set(id, dataUrl); return id;
+}
 export async function loadPhoto(id: string) {
   if (id.startsWith('/')) return '.' + id; // photo de démonstration servie par le site
   if (photoCache.has(id)) return photoCache.get(id)!;
   const v = (await idbGet(id, photoStore)) as string | undefined; if (v) photoCache.set(id, v); return v || '';
 }
-export async function deletePhoto(id: string) { if (id.startsWith('/')) return; photoCache.delete(id); await idbDel(id, photoStore); }
+export async function deletePhoto(id: string) {
+  if (id.startsWith('/')) return;
+  if (persistBlocked) throw new Error(loadError || READ_ERROR);
+  photoCache.delete(id); await idbDel(id, photoStore);
+}
+
+const RESTORE_ID = /^[a-zA-Z0-9_-]{4,80}$/;
+export async function exportBundle() {
+  assertWritable();
+  const photos: Record<string, string> = {};
+  const ids = [...new Set(state.items.flatMap((i) => i.photos || []))].filter((id) => id && !id.startsWith('/'));
+  let missing = 0;
+  for (const id of ids) {
+    const src = await loadPhoto(id);
+    if (src && src.startsWith('data:image/') && src.length <= 2_000_000) photos[id] = src;
+    else missing += 1;
+  }
+  return { data: state, photos, missing, included: Object.keys(photos).length };
+}
+export async function restorePhotos(input: unknown) {
+  assertWritable();
+  if (!input || typeof input !== 'object') return 0;
+  let n = 0;
+  for (const [id, data] of Object.entries(input as Record<string, unknown>).slice(0, 2500)) {
+    if (!RESTORE_ID.test(id) || id.startsWith('demo')) continue;
+    if (typeof data !== 'string' || !data.startsWith('data:image/') || data.length > 2_000_000) continue;
+    await idbSet(id, data, photoStore);
+    photoCache.set(id, data);
+    n += 1;
+  }
+  return n;
+}
 
 // Lecture d'une photo : orientation EXIF appliquée, côté long limité, JPEG.
 export async function fileToJpeg(file: Blob, maxSide = 1600, quality = 0.86): Promise<string> {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft } from 'lucide-react';
-import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
+import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, savingBlocked, loadErrorMessage } from '../lib/store';
 import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId } from '../lib/domain';
 import { api } from '../lib/listing';
 import { Field, Photo, initials, useConfirm, useToast, Modal } from '../components/ui';
@@ -46,7 +46,7 @@ export default function ItemEditor({ id }: { id: string }) {
       const ids: string[] = [];
       for (const f of Array.from(files).slice(0, 6 - it.photos.length)) ids.push(await savePhoto(await fileToJpeg(f)));
       set('photos', [...it.photos, ...ids]);
-    } catch { toast('Cette photo n’a pas pu être lue.', 'warn'); }
+    } catch (e) { toast(savingBlocked() && e instanceof Error ? e.message : 'Cette photo n’a pas pu être lue.', 'warn'); }
     setBusy(''); if (fileRef.current) fileRef.current.value = '';
   };
   const rotate = async (idx: number, dir: 1 | -1) => {
@@ -58,6 +58,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const makeMain = (idx: number) => set('photos', [it.photos[idx], ...it.photos.filter((_, i) => i !== idx)]);
 
   const save = (go = true) => {
+    if (savingBlocked()) { toast(loadErrorMessage(), 'warn'); return false; }
     if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return false; }
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
@@ -74,10 +75,12 @@ export default function ItemEditor({ id }: { id: string }) {
     return true;
   };
   const del = async () => {
+    if (savingBlocked()) { toast(loadErrorMessage(), 'warn'); return; }
     if (!(await confirm({ title: 'Supprimer cet article ?', message: `${it.ref} · ${it.title} sera retiré du stock. Les ventes déjà enregistrées restent dans la comptabilité.`, confirm: 'Supprimer', danger: true }))) return;
     it.photos.forEach((p) => deletePhoto(p)); remove('items', it.id); toast('Article supprimé.'); navigate('/stock');
   };
   const duplicate = () => {
+    if (savingBlocked()) { toast(loadErrorMessage(), 'warn'); return; }
     const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     upsert('items', copy); toast(`Copie créée : ${copy.ref} (sans photos).`); navigate('/article/' + copy.id);
   };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, Field, useToast } from './ui';
-import { useStore, upsert } from '../lib/store';
+import { loadErrorMessage, savingBlocked, upsert, useStore } from '../lib/store';
 import { Item, PLATFORMS, Sale, todayISO, uid, saleFees, eur2, addBusinessDays, fdate, listedPlatforms } from '../lib/domain';
 
 export default function SellModal({ item, onClose }: { item: Item | null; onClose: () => void }) {
@@ -16,6 +16,7 @@ export default function SellModal({ item, onClose }: { item: Item | null; onClos
   const others = listedPlatforms(item).filter((p) => p !== f.platform);
 
   const save = () => {
+    if (savingBlocked()) return toast(loadErrorMessage(), 'warn');
     if (!(+f.price > 0)) return toast('Indique le prix de vente.', 'warn');
     let clientId = f.clientId;
     if (!clientId && f.newClient.trim()) {

@@ -116,6 +116,16 @@ export const saleNet = (x: Sale) => x.price - x.fees - x.shippingCost;
 export const saleProfit = (x: Sale) => saleNet(x) - x.buyPrice;
 export const itemMargin = (i: Item) => i.price - i.buyPrice;
 export const itemMarginPct = (i: Item) => (i.price > 0 ? ((i.price - i.buyPrice) / i.price) * 100 : 0);
+
+/** Cotisations micro-entreprise sur le CA : 12,3 % par défaut, plus le versement libératoire si l'option est cochée. */
+export function urssafDue(ca: number, s: Pick<Settings, 'urssafRate' | 'vlRate' | 'vl'> = DEFAULT_SETTINGS) {
+  return ca * ((s.urssafRate || 0) + (s.vl ? (s.vlRate || 0) : 0)) / 100;
+}
+
+/** Part du seuil de CA atteinte, plafonnée à 100 %. Défaut 2026 : 203 100 €. */
+export function thresholdPercent(ca: number, s: Pick<Settings, 'caThreshold'> = DEFAULT_SETTINGS) {
+  return Math.min(100, (ca / s.caThreshold) * 100);
+}
 export const listedPlatforms = (i: Item) => PLATFORMS.filter((p) => i.platforms?.[p.id]?.on).map((p) => p.id);
 export function onlineSince(i: Item) {
   const dates = listedPlatforms(i).map((p) => i.platforms[p]?.since).filter(Boolean) as string[];

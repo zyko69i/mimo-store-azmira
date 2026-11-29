@@ -3,6 +3,7 @@
 //   AGNES_API_KEY · GROQ_API_KEY · OPENAI_API_KEY · Vercel AI Gateway (AI_GATEWAY_API_KEY ou OIDC Vercel)
 // Aucune clé ne doit être écrite dans le code : tout passe par les variables d'environnement Vercel.
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
+import { requireAdmin } from './_lib/auth.js';
 
 function provider(request) {
   const env = process.env;
@@ -71,11 +72,13 @@ function parseJson(text) {
 }
 
 export async function GET(request) {
+  if (!requireAdmin(request)) return json(401, { error: 'Authentification administrateur requise.' });
   const p = provider(request);
   return json(200, { ok: !!p, provider: p?.name || null, model: p?.model || null });
 }
 
 export async function POST(request) {
+  if (!requireAdmin(request)) return json(401, { error: 'Authentification administrateur requise.' });
   if (rateLimited(request, 40)) return json(429, { error: 'Trop de demandes, patiente une minute.' });
   const action = new URL(request.url).searchParams.get('action') || 'chat';
   const p = provider(request);

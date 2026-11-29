@@ -7,6 +7,9 @@ export const PLATFORMS: { id: PlatformId; label: string; short: string; color: s
   { id: 'vitrine', label: 'Vitrine MiMo', short: 'MI', color: '#A8875A' },
 ];
 export const platformLabel = (id?: string) => PLATFORMS.find((p) => p.id === id)?.label || 'Autre';
+export const MARKETPLACE_IDS = ['vinted', 'leboncoin', 'facebook'] as const;
+export type MarketplaceId = typeof MARKETPLACE_IDS[number];
+export const MARKETPLACES = PLATFORMS.filter((p): p is typeof PLATFORMS[number] & { id: MarketplaceId } => p.id !== 'vitrine');
 
 export type Listing = { on: boolean; price?: number; url?: string; since?: string };
 export type ItemStatus = 'brouillon' | 'stock' | 'en_ligne' | 'reserve' | 'vendu';
@@ -26,6 +29,14 @@ export interface Item {
   views: number; favorites: number;
   createdAt: string; updatedAt: string;
   bordy?: { status: 'sending' | 'sent' | 'received' | 'error'; at?: string; error?: string };
+  marketplaces?: MarketplaceId[];
+}
+
+export function selectedMarketplaces(item: Pick<Item, 'marketplaces' | 'platforms'>): MarketplaceId[] {
+  const raw = Array.isArray(item.marketplaces)
+    ? item.marketplaces
+    : MARKETPLACE_IDS.filter((id) => !!item.platforms?.[id]?.on);
+  return MARKETPLACE_IDS.filter((id) => raw.includes(id));
 }
 
 export type SaleStatus = 'a_envoyer' | 'envoye' | 'livre' | 'paye';
@@ -134,7 +145,7 @@ export function blankItem(items: Item[], s: Settings): Item {
   return {
     id: uid(), ref: nextRef(items), title: '', brand: '', category: '', size: '', condition: '', color: '', material: '', details: '', description: '',
     buyPrice: 0, price: 0, floorPrice: 0, buyDate: todayISO(), location: '', sku: '', weight: '', photos: [], status: 'stock',
-    platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: now, updatedAt: now,
+    platforms: {}, marketplaces: [], priceHistory: [], views: 0, favorites: 0, createdAt: now, updatedAt: now,
   };
 }
 

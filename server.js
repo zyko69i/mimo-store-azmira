@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
-import { POST as bordyPost } from './api/bordy.js';
+import { POST as bordyPost, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, 'dist');
@@ -19,6 +19,7 @@ const API = {
   '/api/ai': { GET: aiGet, POST: aiPost },
   '/api/shop': { GET: shopGet, POST: shopPost },
   '/api/bordy': { POST: bordyPost },
+  '/api/bordy/status': { GET: bordyStatusGet, POST: bordyStatusPost, DELETE: bordyStatusDelete },
 };
 
 const MIME = {
@@ -168,7 +169,8 @@ const server = http.createServer(async (req, res) => {
         await sendWebResponse(await handleAuth(webReq), res);
         return;
       }
-      const needAuth = pathname === '/api/ai' || pathname === '/api/bordy' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD');
+      const callbackWrite = pathname === '/api/bordy/status' && (method === 'POST' || method === 'DELETE');
+      const needAuth = !callbackWrite && (pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/status' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {

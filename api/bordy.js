@@ -1,7 +1,9 @@
 // Envoi d'une copie de fiche à Bordy (webhook signé) + photos publiques sur Vercel Blob.
 import { createHmac, randomBytes } from 'node:crypto';
 import { put } from '@vercel/blob';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
+import { getAllStatuses, setPlatformStatus, markSentPlatforms, deleteStatus, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
 
 const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/15940a91-263a-5299-89ff-1d3188353bc1').trim();
 const secret = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim();
@@ -90,10 +92,81 @@ export async function POST(request) {
       condition: clean(body.condition, 60),
       photos,
       createdAt: clean(body.createdAt, 40) || new Date().toISOString(),
+      platforms: normalizePlatforms(body.platforms),
     };
     await signAndPost(payload);
-    return json(200, { ok: true, received: true, photos });
+    let statuses = {};
+    if (event !== 'test' && payload.id) {
+      try { statuses = await markSentPlatforms(payload.id, payload.platforms); } catch { statuses = {}; }
+    }
+    return json(200, { ok: true, received: true, photos, statuses });
   } catch (e) {
     return json(e.status || 500, { error: e.message || 'Envoi à Bordy impossible.' });
+  }
+}
+
+const callbackToken = () => (process.env.BORDY_CALLBACK_TOKEN || '').trim();
+
+function safeEqual(a, b) {
+  const ha = createHash('sha256').update(String(a || '')).digest();
+  const hb = createHash('sha256').update(String(b || '')).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+function bearerOk(request) {
+  const token = callbackToken();
+  if (!token) return false;
+  const h = request.headers.get('authorization') || '';
+  const m = h.match(/^Bearer\s+(\S+)$/i);
+  if (!m) return false;
+  return safeEqual(m[1], token);
+}
+
+export async function GET_STATUS(request) {
+  try {
+    return json(200, await getAllStatuses());
+  } catch (e) {
+    return json(e.status || 500, { error: e.message || 'Statuts indisponibles.' });
+  }
+}
+
+export async function POST_STATUS(request) {
+  if (!bearerOk(request)) return json(401, { error: 'Jeton invalide.' });
+  if (rateLimited(request, 60)) return json(429, { error: 'Trop de mises à jour, patiente une minute.' });
+  try {
+    const body = await readJson(request);
+    const id = clean(body.id, 40);
+    const platform = clean(body.platform, 20).toLowerCase();
+    const status = clean(body.status, 20).toLowerCase();
+    if (!id) return json(400, { error: 'Identifiant de fiche requis.' });
+    if (!isMarketplace(platform)) return json(400, { error: 'Plateforme inconnue.' });
+    if (!isStatus(status)) return json(400, { error: 'Statut inconnu.' });
+    let url = clean(body.url, 500);
+    if (url && !/^https:\/\//i.test(url)) return json(400, { error: 'Le lien doit commencer par https://.' });
+    const message = clean(body.message, 400);
+    const row = await setPlatformStatus(id, platform, { status, url, message });
+    return json(200, { ok: true, id, platform, status: row[platform] });
+  } catch (e) {
+    return json(e.status || 500, { error: e.message || 'Mise à jour du statut impossible.' });
+  }
+}
+
+export async function DELETE_STATUS(request) {
+  if (!bearerOk(request)) return json(401, { error: 'Jeton invalide.' });
+  try {
+    const url = new URL(request.url);
+    let id = clean(url.searchParams.get('id'), 40);
+    let platform = clean(url.searchParams.get('platform'), 20).toLowerCase();
+    if (!id) {
+      const body = await readJson(request);
+      id = clean(body.id, 40);
+      platform = clean(body.platform, 20).toLowerCase();
+    }
+    if (!id) return json(400, { error: 'Identifiant de fiche requis.' });
+    if (platform && !isMarketplace(platform)) return json(400, { error: 'Plateforme inconnue.' });
+    await deleteStatus(id, platform || '');
+    return json(200, { ok: true });
+  } catch (e) {
+    return json(e.status || 500, { error: e.message || 'Suppression impossible.' });
   }
 }

@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { AlertTriangle, ArrowRight, Trash2, Search, Truck } from 'lucide-react';
 import { useStore, upsert, remove, getState } from '../lib/store';
 import { SALE_STEPS, SaleStatus, Sale, eur2, fdate, platformLabel, saleNet, saleProfit, shipDeadline, todayISO, daysBetween, norm } from '../lib/domain';
-import { Segmented, useConfirm, useToast, Empty, Stat } from '../components/ui';
+import { Segmented, useConfirm, useToast, Empty, Stat, NumInput } from '../components/ui';
 
 type F = 'tout' | SaleStatus;
 const TONE: Record<SaleStatus, string> = { a_envoyer: 'bg-or-clair text-or-fonce', envoye: 'bg-[#E1ECF5] text-[#2C5C83]', livre: 'bg-sauge-clair text-sauge', paye: 'bg-encre/10 text-encre' };
@@ -71,7 +71,7 @@ export default function Ventes() {
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {!s.handover && <input className="champ !min-h-[40px] max-w-[240px]" placeholder="N° de suivi" value={s.tracking} onChange={(e) => patch(s, { tracking: e.target.value })} aria-label={`Numéro de suivi ${s.itemTitle}`} />}
-                  <input className="champ !min-h-[40px] w-[110px] num" type="number" step="0.01" min="0" placeholder="Frais port" value={s.shippingCost || ''} onChange={(e) => patch(s, { shippingCost: +e.target.value })} aria-label="Frais de port à ta charge" title="Frais de port à ta charge" />
+                  <NumInput className="champ !min-h-[40px] w-[110px] num" placeholder="Frais port" value={s.shippingCost || 0} onChange={(n) => patch(s, { shippingCost: n })} aria-label="Frais de port à ta charge" title="Frais de port à ta charge" />
                   <div className="flex-1" />
                   {next && <button className="btn-encre btn-sm" onClick={() => advance(s)} data-testid={`sale-next-${s.id}`}>{next.label} <ArrowRight size={15} /></button>}
                   <button className="btn-ligne btn-sm !px-2.5 text-terre" onClick={() => del(s)} aria-label={`Supprimer la vente ${s.itemTitle}`}><Trash2 size={16} /></button>

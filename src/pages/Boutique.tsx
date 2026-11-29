@@ -51,7 +51,7 @@ export default function Boutique() {
       <section className="mx-auto max-w-[1180px] px-4 sm:px-6 pt-10 pb-6">
         <p className="surtitre flex items-center gap-1.5"><MapPin size={13} /> {shop.city}{shop.handover && ' · remise en main propre'}{shop.shipping && ' · envoi en France'}</p>
         <h1 className="font-display text-[44px] sm:text-[60px] leading-[0.95] mt-3 max-w-3xl">{shop.tagline}</h1>
-        {local && remote === null && <p className="mt-4 text-[13px] text-gris">Aperçu de la vitrine enregistrée sur cet appareil.</p>}
+        {local && remote === null && <p className="mt-4 text-[13px] text-gris">Vitrine enregistrée sur cet appareil (les données restent sur l'iPhone du vendeur).</p>}
       </section>
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6 flex flex-wrap items-center gap-2 pb-5">
         <button className={`pastille !text-[13px] !px-3 !py-1.5 ${!cat ? 'bg-encre text-creme' : 'bg-encre/5'}`} onClick={() => setCat('')}>Tout ({products.length})</button>
@@ -90,7 +90,7 @@ export default function Boutique() {
       <Modal open={cartOpen} onClose={() => setCartOpen(false)} title="Ton panier" footer={inCart.length > 0 && <>
         {wa && <a className="btn-encre" href={wa} target="_blank" rel="noreferrer" data-testid="order-wa"><MessageCircle size={16} /> Commander sur WhatsApp</a>}
         {mail && <a className="btn-ligne" href={mail} data-testid="order-mail"><Mail size={16} /> Par e-mail</a>}
-        {!wa && !mail && <p className="text-[13px] text-terre">Le vendeur n'a pas encore indiqué de contact.</p>}
+        {!wa && !mail && <p className="text-[13px] text-terre" data-testid="order-blocked">{local ? <>Commande impossible : ajoute ton numéro WhatsApp ou ton e-mail dans <Link href="/reglages" className="underline">Réglages</Link>.</> : "Le vendeur n'a pas encore indiqué de contact."}</p>}
       </>}>
         {!inCart.length ? <p className="text-gris">Ton panier est vide.</p> : <ul className="divide-y divide-trait">
           {inCart.map((p) => <li key={p.id} className="flex items-center gap-3 py-2.5"><Img src={p.photos[0]} local={local} alt={p.title} className="h-14 w-12 rounded" /><span className="flex-1 min-w-0"><span className="block truncate font-medium">{p.title}</span><span className="text-[13px] text-gris num">{eur(p.price)}</span></span><button className="btn-ligne btn-sm !px-2.5" onClick={() => setCart((c) => c.filter((x) => x !== p.id))} aria-label={`Retirer ${p.title}`}><Minus size={15} /></button></li>)}

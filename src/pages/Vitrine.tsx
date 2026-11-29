@@ -63,18 +63,15 @@ export default function Vitrine() {
         <div><p className="surtitre">Boutique en ligne</p><h1 className="titre-page mt-2">Ta vitrine MiMo</h1><p className="mt-2 text-gris max-w-2xl">Une page publique à partager (bio Instagram, statut WhatsApp, QR code en brocante). Les clients choisissent, puis t'envoient leur commande sur WhatsApp ou par e-mail.</p></div>
         <div className="flex flex-wrap gap-2">
           <Link href="/boutique" className="btn-ligne" data-testid="see-shop"><ExternalLink size={16} /> Voir la vitrine</Link>
-          <button className="btn-encre" onClick={publish} disabled={!!busy || !shown.length} data-testid="publish"><Upload size={16} /> {busy || 'Publier la vitrine'}</button>
         </div>
       </div>
-      <section className="carte p-5 space-y-2">
-        <h2 className="text-[16px] font-semibold">État de la publication</h2>
-        {!remote ? <p className="text-gris text-[14px]">Vérification…</p> : remote.configured ? (
-          <p className="text-[14px]">{remote.published ? <>En ligne · {remote.count} article{(remote.count || 0) > 1 ? 's' : ''} · mise à jour le {fdate(remote.updatedAt || '', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</> : 'Stockage prêt, vitrine jamais publiée.'}</p>
-        ) : (
-          <div className="rounded-md bg-or-clair/50 p-3 text-[14px]"><p className="font-semibold text-or-fonce">Vitrine en ligne pas encore activée</p><p className="mt-1 text-gris">{remote.error} En attendant, la vitrine affiche les articles enregistrés sur cet appareil.</p></div>
-        )}
-        <div className="flex flex-wrap items-center gap-2 pt-1"><code className="rounded bg-creme px-2 py-1 text-[13px] break-all">{url}</code><button className="btn-ligne btn-sm" onClick={async () => (await copyText(url)) && toast('Lien copié.')}><Copy size={14} /> Copier le lien</button></div>
-        {!settings.whatsapp && !settings.email && <p className="text-[13px] text-terre">Ajoute un numéro WhatsApp ou un e-mail dans <Link href="/reglages" className="underline">Réglages</Link> pour recevoir les commandes.</p>}
+      <section className="carte p-5 space-y-2" data-testid="vitrine-local">
+        <h2 className="text-[16px] font-semibold">Vitrine sur cet appareil</h2>
+        <div className="rounded-md bg-or-clair/50 p-3 text-[14px]">
+          <p className="font-semibold text-or-fonce">Publication en ligne désactivée</p>
+          <p className="mt-1 text-gris">Tes données sont stockées uniquement sur ton iPhone : rien n'est gardé sur le serveur, donc la vitrine n'est plus visible par les clients sur leur téléphone. Tu peux la montrer depuis ton iPhone (« Voir la vitrine »), et Bordy continue de publier sur Vinted, Leboncoin et Facebook.</p>
+        </div>
+        {!settings.whatsapp && !settings.email && <p className="text-[13px] text-terre">Ajoute un numéro WhatsApp ou un e-mail dans <Link href="/reglages" className="underline">Réglages</Link> pour que le bouton « Commander » fonctionne.</p>}
       </section>
       <section>
         <h2 className="text-[16px] font-semibold mb-3">En vitrine ({shown.length})</h2>

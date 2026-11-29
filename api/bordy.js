@@ -90,6 +90,7 @@ export async function POST(request) {
       color: clean(body.color, 40),
       material: clean(body.material, 80),
       condition: clean(body.condition, 60),
+      sku: clean(body.sku, 40),
       photos,
       createdAt: clean(body.createdAt, 40) || new Date().toISOString(),
       platforms: normalizePlatforms(body.platforms),

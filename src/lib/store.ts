@@ -1,7 +1,7 @@
 // État global persistant (IndexedDB) + photos.
 import { useSyncExternalStore } from 'react';
 import { get as idbGet, set as idbSet, del as idbDel, createStore } from 'idb-keyval';
-import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS } from './domain';
+import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS, withSku } from './domain';
 
 export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean; blankStart?: boolean }
 const dataStore = createStore('mimo-store-azmira', 'data');
@@ -54,6 +54,13 @@ export async function initStore() {
     state = emptyState();
   }
   if (!state.settings.shopKey) state.settings = { ...state.settings, shopKey: randomKey() };
+  // Attribue un code SKU aux articles qui n'en ont pas encore.
+  if (state.items.some((i) => !i.sku || !String(i.sku).trim())) {
+    const items: Item[] = [];
+    for (const i of state.items) items.push(withSku(i, [...state.items, ...items]));
+    state = { ...state, items };
+    await persist();
+  }
   ready = true; emit();
 }
 function randomKey() { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }

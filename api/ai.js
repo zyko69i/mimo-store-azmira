@@ -31,7 +31,7 @@ const CATEGORIES = [
   'Outils voiture', 'Pièces auto', 'Pièces scooter / moto', 'Équipement moto',
   'Outillage', 'Jardin', 'Autre',
 ];
-const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
+const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Comme neuf', 'Peu porté (2 à 3 fois)', 'Peu porté (une dizaine de fois)', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
 const WEIGHTS = ['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'];
 const LOT_LINE = 'Lot possible, prix dégressif.';
 
@@ -93,6 +93,25 @@ N'hésitez pas à prendre en lot, regardez mon profil.
 Remise sur les lots : plus vous en prenez, plus la réduction est grande !
 Puis 4 à 6 hashtags pertinents sur une seule ligne.
 Adapte légèrement le ton à la plateforme demandée (Vinted : mode et lots ; Leboncoin : précis, remise en main propre possible ; Facebook : direct et local).`;
+
+// Fiche depuis les photos : consignes strictes, aucune invention.
+const ANALYZE_SYSTEM = `Tu es un vérificateur d'articles d'occasion pour MiMo Store (revente en France). Tu décris UNIQUEMENT ce qui est clairement visible sur les photos fournies. Tu n'inventes jamais rien : pas de détail, de marque, de taille, de matière, de modèle, de défaut ni d'accessoire que tu ne vois pas nettement. Dans le doute, tu laisses le champ vide. Tu réponds uniquement par un objet JSON valide, sans texte autour, sans balises Markdown.`;
+const ANALYZE_PROMPT = `Remplis la fiche de cet article à partir des photos (une photo peut être l'étiquette).
+
+Règles strictes :
+- brand : uniquement si la marque est lisible sur l'étiquette ou l'article, recopiée telle qu'écrite. Sinon "".
+- size : uniquement la taille lue sur l'étiquette, recopiée telle quelle (ex. "M", "42", "8 ans"). Ne jamais deviner. Sinon "".
+- material : uniquement la composition lue sur l'étiquette, recopiée mot pour mot avec les pourcentages (ex. "98% coton, 2% élasthanne"). Ne jamais déduire la matière de l'aspect. Sinon "".
+- color : la couleur principale visible, en un ou deux mots simples (ex. "Bleu", "Noir").
+- title : court (type d'article + marque + taille si connues), sans adjectif ni emoji.
+- category, une seule valeur parmi : ${CATEGORIES.join(' | ')}. Si aucune ne convient clairement : "Autre".
+- condition, une seule valeur exactement parmi : ${CONDITIONS.join(' | ')}. Choisis selon l'usure réellement visible ; "Neuf avec étiquette" seulement si l'étiquette de vente est visible attachée. Si l'état n'est pas évaluable sur les photos : "".
+- details : uniquement des faits visibles et vérifiables (défauts, accessoires présents, inscriptions lues). Pas d'avis, pas de supposition, pas de mot comme "superbe", "intemporel", "soigné". Si rien de notable : "".
+- description : courte et rapide, 1 à 2 phrases factuelles maximum, sans superlatif, puis se termine exactement par « ${LOT_LINE} ».
+- price : prix de revente d'occasion réaliste en euros (nombre), tel qu'il se vend vraiment sur Vinted ou Leboncoin pour cette marque et cet état ; reste prudent. floorPrice : environ 70 à 80 % du prix.
+- weight, une seule valeur parmi : ${WEIGHTS.join(' | ')}, ou "" si impossible à estimer.
+
+Réponds uniquement avec ce JSON : {"title":"","brand":"","category":"","size":"","color":"","material":"","condition":"","details":"","description":"","price":0,"floorPrice":0,"weight":""}`;
 
 async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonMode = false } = {}) {
   const body = { model: p.model, messages, max_tokens: maxTokens, temperature };
@@ -178,12 +197,7 @@ export async function POST(request) {
       if (!vp.vision) return json(503, { error: "Le fournisseur IA actuel n'accepte pas les photos. Ajoute OPENAI_API_KEY (modèle vision) ou une clé Agnès." });
       const images = (Array.isArray(body.images) ? body.images : []).slice(0, 6);
       const content = [];
-      content.push({ type: 'text', text: `Analyse ces photos d'un article d'occasion à revendre en France (dont éventuellement une photo d'étiquette). Lis l'étiquette si elle est présente (marque, taille, composition). Remplis TOUS les champs. N'invente pas une marque, une taille ou une matière illisibles : laisse une chaîne vide. La description doit être courte (2 à 4 phrases maximum) et se terminer exactement par « ${LOT_LINE} ».
-Catégorie, une seule valeur parmi : ${CATEGORIES.join(' | ')}.
-État, une seule valeur parmi : ${CONDITIONS.join(' | ')}.
-Poids estimé, une seule valeur parmi : ${WEIGHTS.join(' | ')} (ou vide).
-Réponds uniquement en JSON : {"title":"","brand":"","category":"","size":"","color":"","material":"","condition":"","details":"","description":"","price":0,"floorPrice":0,"weight":""}.
-Le prix est le prix de revente conseillé en euros (nombre), plancher un peu en dessous.` });
+      content.push({ type: 'text', text: ANALYZE_PROMPT });
       let n = 0;
       for (const img of images) {
         const role = clean(img?.role, 20) || 'photo';
@@ -199,9 +213,9 @@ Le prix est le prix de revente conseillé en euros (nombre), plancher un peu en 
       }
       if (!n) return json(400, { error: 'Ajoute au moins une photo.' });
       const text = await complete(vp, [
-        { role: 'system', content: PERSONA + '\nTu es aussi expert en lecture d\'étiquettes de vêtements et en estimation de prix d\'occasion.' },
+        { role: 'system', content: ANALYZE_SYSTEM },
         { role: 'user', content },
-      ], { maxTokens: 800, temperature: 0.2, jsonMode: vp.name !== 'Agnes AI' });
+      ], { maxTokens: 700, temperature: 0, jsonMode: vp.name !== 'Agnes AI' });
       const data = parseJson(text);
       if (!data) return json(502, { error: "L'analyse n'a pas pu être lue, réessaie." });
       return json(200, { ...normalizeFiche(data), provider: vp.name, model: vp.model });

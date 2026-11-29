@@ -78,7 +78,7 @@ export const CATEGORY_GROUPS: { group: string; items: string[] }[] = [
   { group: 'Autre', items: ['Autre'] },
 ];
 export const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.items);
-export const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
+export const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Comme neuf', 'Peu porté (2 à 3 fois)', 'Peu porté (une dizaine de fois)', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
 
 // ---------- Utilitaires ----------
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -140,6 +140,28 @@ export function nextRef(items: Item[]) {
   return 'MS-' + String(max + 1).padStart(4, '0');
 }
 
+// Code SKU automatique : MIMO-<initiales catégorie>-<AAMMJJ>-<4 caractères>.
+export function categoryInitials(category = '') {
+  const words = category.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z]+/).filter(Boolean);
+  const ini = words.map((w) => w[0].toUpperCase()).join('').slice(0, 3);
+  return ini || 'ART';
+}
+export function generateSku(item: Pick<Item, 'category' | 'createdAt'>, taken: string[] = []) {
+  const d = new Date(item.createdAt || Date.now());
+  const day = isNaN(+d) ? new Date() : d;
+  const ymd = String(day.getFullYear()).slice(2) + String(day.getMonth() + 1).padStart(2, '0') + String(day.getDate()).padStart(2, '0');
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    const a = new Uint8Array(4); crypto.getRandomValues(a);
+    const sku = `MIMO-${categoryInitials(item.category)}-${ymd}-${Array.from(a, (b) => abc[b % abc.length]).join('')}`;
+    if (!taken.includes(sku)) return sku;
+  }
+}
+export function withSku<T extends Item>(item: T, items: Item[] = []): T {
+  if (item.sku && item.sku.trim()) return item;
+  return { ...item, sku: generateSku(item, items.map((i) => i.sku)) };
+}
+
 export function blankItem(items: Item[], s: Settings): Item {
   const now = new Date().toISOString();
   return {
@@ -150,7 +172,7 @@ export function blankItem(items: Item[], s: Settings): Item {
 }
 
 // Repère de prix hors-ligne (sans IA) : prix d'achat, état et catégorie.
-const COND_FACTOR: Record<string, number> = { 'Neuf avec étiquette': 2.6, 'Neuf sans étiquette': 2.3, 'Très bon état': 2.0, 'Bon état': 1.8, 'Satisfaisant': 1.5, 'Usé (traces visibles)': 1.3, 'À réparer': 1.2, 'Pour pièces': 1.1 };
+const COND_FACTOR: Record<string, number> = { 'Neuf avec étiquette': 2.6, 'Neuf sans étiquette': 2.3, 'Comme neuf': 2.2, 'Peu porté (2 à 3 fois)': 2.1, 'Peu porté (une dizaine de fois)': 2.0, 'Très bon état': 2.0, 'Bon état': 1.8, 'Satisfaisant': 1.5, 'Usé (traces visibles)': 1.3, 'À réparer': 1.2, 'Pour pièces': 1.1 };
 export function offlinePriceHint(i: Partial<Item>, s: Settings) {
   const buy = +(i.buyPrice || 0); if (!buy) return null;
   const f = COND_FACTOR[i.condition || ''] || 1.8;

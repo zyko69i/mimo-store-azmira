@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost } from './api/shop.js';
+import { handleAuth, getSession } from './api/auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, 'dist');
@@ -158,20 +159,32 @@ const server = http.createServer(async (req, res) => {
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
 
   if (pathname.startsWith('/api')) {
-    const handlers = API[pathname];
-    if (!handlers) {
-      json(res, 404, { error: 'Route API inconnue.' });
-      return;
-    }
     const method = (req.method || 'GET').toUpperCase();
-    const handler = handlers[method];
-    if (!handler) {
-      res.setHeader('Allow', Object.keys(handlers).join(', '));
-      json(res, 405, { error: 'Méthode non autorisée.' });
-      return;
-    }
     try {
       const webReq = await toWebRequest(req, `${proto}://${host}`);
+      if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
+        await sendWebResponse(await handleAuth(webReq), res);
+        return;
+      }
+      const needAuth = pathname === '/api/ai' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD');
+      if (needAuth) {
+        const session = await getSession(webReq);
+        if (!session) {
+          json(res, 401, { error: 'Connexion requise.' });
+          return;
+        }
+      }
+      const handlers = API[pathname];
+      if (!handlers) {
+        json(res, 404, { error: 'Route API inconnue.' });
+        return;
+      }
+      const handler = handlers[method];
+      if (!handler) {
+        res.setHeader('Allow', Object.keys(handlers).join(', '));
+        json(res, 405, { error: 'Méthode non autorisée.' });
+        return;
+      }
       await sendWebResponse(await handler(webReq), res);
     } catch (err) {
       const status = err?.status || 500;

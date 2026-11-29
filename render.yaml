@@ -4,6 +4,10 @@
 #   AGNES_API_KEY or GROQ_API_KEY or OPENAI_API_KEY or AI_GATEWAY_API_KEY — Mira online
 #   BLOB_READ_WRITE_TOKEN — publication de la vitrine (Vercel Blob)
 #   MIMO_BLOB_ACCESS=public — seulement si le store Blob est public
+# Auth (définies sur le service Render, pas dans ce fichier) :
+#   MIMO_SESSION_SECRET — signature du cookie de session
+#   MIMO_SETUP_TOKEN — jeton unique de création du premier admin
+#   ADMIN_EMAIL — optionnel, e-mail imposé pour le premier admin
 services:
   - type: web
     name: mimo-store

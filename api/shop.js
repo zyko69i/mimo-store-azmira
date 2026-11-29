@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { put, get } from '@vercel/blob';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
+import { requireAdmin } from './_lib/auth.js';
 
 const ACCESS = process.env.MIMO_BLOB_ACCESS === 'public' ? 'public' : 'private';
 const ROOT = 'mimo-shop/';
@@ -39,6 +40,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (!requireAdmin(request)) return json(401, { error: 'Authentification administrateur requise.' });
   if (rateLimited(request, 10)) return json(429, { error: 'Trop de publications, patiente une minute.' });
   if (!configured()) return json(503, { error: 'Connecte un stockage Vercel Blob au projet pour publier la vitrine (Storage → Create → Blob).', configured: false });
   try {

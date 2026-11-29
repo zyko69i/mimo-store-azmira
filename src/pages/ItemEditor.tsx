@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
-import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag } from 'lucide-react';
+import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag, Check } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus } from '../components/ui';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip } from '../components/ui';
 import { useBordyStatus } from '../lib/bordyStatus';
 import SellModal from '../components/SellModal';
 
@@ -23,6 +23,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const [selling, setSelling] = useState(false);
   const [qr, setQr] = useState('');
   const [labelIdx, setLabelIdx] = useState(2);
+  const [copied, setCopied] = useState(false);
   const autoAnalyzed = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm(); const toast = useToast();
@@ -51,7 +52,7 @@ export default function ItemEditor({ id }: { id: string }) {
     if (sendTimer.current) window.clearTimeout(sendTimer.current);
     sendTimer.current = window.setTimeout(() => {
       const current = getState().items.find((x) => x.id === it.id);
-      const row = { ...(current || it), ...it, marketplaces: next, title: it.title.trim(), updatedAt: new Date().toISOString() };
+      const row = withSku({ ...(current || it), ...it, marketplaces: next, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
       upsert('items', row);
       void sendToBordy(row, 'fiche.updated');
     }, 700);
@@ -114,7 +115,7 @@ export default function ItemEditor({ id }: { id: string }) {
       const data = await api<any>('/api/bordy', {
         event, id: row.id, title: row.title, description: row.description || row.details,
         price: row.price, brand: row.brand, category: row.category, size: row.size,
-        color: row.color, material: row.material, condition: row.condition,
+        color: row.color, material: row.material, condition: row.condition, sku: row.sku,
         photos, createdAt: row.createdAt, platforms: selectedMarketplaces(row),
       });
       if (data?.statuses) mergeItem(row.id, data.statuses);
@@ -168,7 +169,7 @@ export default function ItemEditor({ id }: { id: string }) {
     if (status !== 'vendu' && status !== 'reserve' && status !== 'brouillon') status = anyOn ? 'en_ligne' : 'stock';
     // photos supprimées : nettoyage
     prev?.photos.filter((p) => !it.photos.includes(p)).forEach((p) => deletePhoto(p));
-    const row = { ...it, marketplaces, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
+    const row = withSku({ ...it, marketplaces, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
     upsert('items', row); setDirty(false);
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
     if (go) {
@@ -183,6 +184,7 @@ export default function ItemEditor({ id }: { id: string }) {
   };
   const duplicate = () => {
     const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, marketplaces: [], priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), bordy: undefined };
+    copy.sku = generateSku(copy, items.map((x) => x.sku));
     upsert('items', copy); toast(`Copie créée : ${copy.ref} (sans photos).`); navigate('/article/' + copy.id);
   };
   const estimate = async () => {
@@ -200,10 +202,6 @@ export default function ItemEditor({ id }: { id: string }) {
           <button onClick={() => navigate('/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> Stock</button>
           <p className="surtitre num">{it.ref}{!isNew && ' · ' + STATUS_LABEL[it.status]}</p>
           <h1 className="titre-page mt-2">{isNew ? 'Nouvel article' : it.title || 'Sans titre'}</h1>
-          {it.bordy?.status === 'sending' && <p className="mt-1 text-[13px] font-semibold text-or-fonce">Envoyé à Bordy</p>}
-          {it.bordy?.status === 'received' && <p className="mt-1 text-[13px] font-semibold text-sauge">Bordy a reçu</p>}
-          {it.bordy?.status === 'error' && <p className="mt-1 text-[13px] font-semibold text-terre">Envoi à Bordy échoué — tu peux réessayer</p>}
-          <div className="mt-2"><PlatformLiveStatus item={it} /></div>
         </div>
         {!isNew && (
           <div className="flex flex-wrap gap-2">
@@ -253,27 +251,27 @@ export default function ItemEditor({ id }: { id: string }) {
 
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Description</h2>
-            <Field label="Nom de l'article"><input className="champ" value={it.title} onChange={(e) => set('title', e.target.value)} placeholder="Ex. Veste en jean Trucker" data-testid="item-title" maxLength={90} /></Field>
-            <Field label="Description" hint="Courte, quelques lignes. Se termine par « Lot possible, prix dégressif. ».">
+            <Field label="Nom de l'article" info="Titre de l'annonce : type d'article, marque, taille."><input className="champ" value={it.title} onChange={(e) => set('title', e.target.value)} placeholder="Ex. Veste en jean Trucker" data-testid="item-title" maxLength={90} /></Field>
+            <Field label="Description" info="Texte publié sur les plateformes." hint="Courte, quelques lignes. Se termine par « Lot possible, prix dégressif. ».">
               <textarea className="champ min-h-[96px]" value={it.description} onChange={(e) => set('description', e.target.value)} data-testid="item-description" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Marque"><input className="champ" value={it.brand} onChange={(e) => set('brand', e.target.value)} data-testid="item-brand" /></Field>
-              <Field label="Taille"><input className="champ" value={it.size} onChange={(e) => set('size', e.target.value)} placeholder="M, 42, 8 ans…" /></Field>
-              <Field label="Catégorie">
+              <Field label="Marque" info="Telle qu'écrite sur l'étiquette. Laisse vide si inconnue."><input className="champ" value={it.brand} onChange={(e) => set('brand', e.target.value)} data-testid="item-brand" /></Field>
+              <Field label="Taille" info="Taille indiquée sur l'étiquette."><input className="champ" value={it.size} onChange={(e) => set('size', e.target.value)} placeholder="M, 42, 8 ans…" /></Field>
+              <Field label="Catégorie" info="Sert au classement et au code SKU.">
                 <select className="champ" value={it.category} onChange={(e) => set('category', e.target.value)} data-testid="item-category">
                   <option value="">Choisir…</option>{CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
                 </select>
               </Field>
-              <Field label="État">
+              <Field label="État" info="Peu porté : porté 2 à 3 fois ou une dizaine de fois. Comme neuf : aucune trace d'usure.">
                 <select className="champ" value={it.condition} onChange={(e) => set('condition', e.target.value)} data-testid="item-condition">
                   <option value="">Choisir l'état…</option>{CONDITIONS.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </Field>
-              <Field label="Couleur"><input className="champ" value={it.color} onChange={(e) => set('color', e.target.value)} /></Field>
-              <Field label="Matière"><input className="champ" value={it.material} onChange={(e) => set('material', e.target.value)} /></Field>
+              <Field label="Couleur" info="Couleur principale visible."><input className="champ" value={it.color} onChange={(e) => set('color', e.target.value)} /></Field>
+              <Field label="Matière" info="Composition lue sur l'étiquette, ex. 98 % coton."><input className="champ" value={it.material} onChange={(e) => set('material', e.target.value)} /></Field>
             </div>
-            <Field label="Détails vérifiés" hint="Seulement ce qui est vrai et visible : défauts, accessoires fournis, mesures."><textarea className="champ min-h-[84px]" value={it.details} onChange={(e) => set('details', e.target.value)} /></Field>
+            <Field label="Détails vérifiés" info="Seulement ce qui est vrai et visible : défauts, accessoires fournis, mesures."><textarea className="champ min-h-[140px] !text-[16px] leading-relaxed text-encre" value={it.details} onChange={(e) => set('details', e.target.value)} placeholder="Ex. petite tache sur la manche, ceinture fournie, longueur 70 cm" data-testid="item-details" /></Field>
           </section>
         </div>
 
@@ -281,9 +279,9 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Prix et marge</h2>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Achat (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.buyPrice || ''} onChange={(e) => set('buyPrice', +e.target.value)} data-testid="item-buy" /></Field>
-              <Field label="Prix affiché (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.price || ''} onChange={(e) => set('price', +e.target.value)} data-testid="item-price" /></Field>
-              <Field label="Plancher (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.floorPrice || ''} onChange={(e) => set('floorPrice', +e.target.value)} /></Field>
+              <Field label="Achat (€)" info="Ce que tu as payé l'article."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.buyPrice || ''} onChange={(e) => set('buyPrice', +e.target.value)} data-testid="item-buy" /></Field>
+              <Field label="Prix affiché (€)" info="Prix de vente publié sur les plateformes."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.price || ''} onChange={(e) => set('price', +e.target.value)} data-testid="item-price" /></Field>
+              <Field label="Plancher (€)" info="Prix minimum accepté en négociation."><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.floorPrice || ''} onChange={(e) => set('floorPrice', +e.target.value)} /></Field>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
               <span>Marge : <strong className={`num ${margin < 0 ? 'text-terre' : marginPct < settings.minMarginPct ? 'text-or-fonce' : 'text-sauge'}`}>{eur2(margin)} ({Math.round(marginPct)} %)</strong></span>
@@ -308,7 +306,6 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5">
             <h2 className="text-[16px] font-semibold">Plateformes</h2>
             <p className="text-[13px] text-gris mt-1">Coche simplement Vinted, Leboncoin ou Facebook : Bordy s’occupe de la mise en ligne. L’indicateur passe à « En attente » puis « En ligne » ou « Hors ligne ».</p>
-            <div className="mt-3"><PlatformLiveStatus item={it} /></div>
             <ul className="mt-3 space-y-2">
               {MARKETPLACES.map((p) => {
                 const on = selectedMarketplaces(it).includes(p.id);
@@ -340,29 +337,20 @@ export default function ItemEditor({ id }: { id: string }) {
             </div>
           </section>
 
-          <section className="carte p-5 space-y-3">
-            <h2 className="text-[16px] font-semibold">Bordy</h2>
-            <p className="text-[13px] text-gris">À l’enregistrement, une copie de la fiche est envoyée à Bordy pour les marketplaces (Vinted, Leboncoin, Facebook). Tu peux aussi renvoyer une copie.</p>
-            <div className="flex flex-wrap items-center gap-2">
-              {it.bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy</span>}
-              {it.bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu</span>}
-              {it.bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
-              {!it.bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
-              <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || it.bordy?.status === 'sending'} onClick={() => { const prev = getState().items.find((x) => x.id === it.id); const row = { ...it, title: it.title.trim(), updatedAt: new Date().toISOString() }; upsert('items', row); setDirty(false); void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created'); }} data-testid="send-bordy">
-                <Send size={15} /> {it.bordy?.status === 'error' ? 'Réessayer' : 'Envoyer à Bordy'}
-              </button>
-            </div>
-            {it.bordy?.status === 'error' && it.bordy.error && <p className="text-[13px] text-terre">{it.bordy.error}</p>}
-          </section>
 
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Logistique</h2>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Emplacement"><input className="champ" value={it.location} onChange={(e) => set('location', e.target.value)} placeholder="Étagère A1" /></Field>
-              <Field label="Poids du colis"><select className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)}><option value="">—</option>{['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'].map((w) => <option key={w}>{w}</option>)}</select></Field>
-              <Field label="Date d'achat"><input className="champ" type="date" value={it.buyDate} onChange={(e) => set('buyDate', e.target.value)} /></Field>
-              <Field label="Code / SKU"><input className="champ" value={it.sku} onChange={(e) => set('sku', e.target.value)} /></Field>
-              <Field label="Statut" className="col-span-2">
+              <Field label="Emplacement" info="Où l'article est rangé."><input className="champ" value={it.location} onChange={(e) => set('location', e.target.value)} placeholder="Étagère A1" /></Field>
+              <Field label="Poids du colis" info="Pour calculer les frais d'envoi."><select className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)}><option value="">—</option>{['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'].map((w) => <option key={w}>{w}</option>)}</select></Field>
+              <Field label="Date d'achat" info="Date à laquelle tu as acheté l'article."><input className="champ" type="date" value={it.buyDate} onChange={(e) => set('buyDate', e.target.value)} /></Field>
+              <Field label="Code SKU" info="Généré automatiquement, unique pour chaque article.">
+                <div className="flex gap-1.5">
+                  <input className="champ num bg-creme/60 text-[14px]" value={it.sku || ''} readOnly placeholder="Attribué à l'enregistrement" data-testid="item-sku" />
+                  {it.sku && <button type="button" className="btn-ligne btn-sm shrink-0 px-2.5" aria-label="Copier le code SKU" title="Copier" onClick={(e) => { e.preventDefault(); navigator.clipboard?.writeText(it.sku).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => toast('Copie impossible.', 'warn')); }}>{copied ? <Check size={15} /> : <Copy size={15} />}</button>}
+                </div>
+              </Field>
+              <Field label="Statut" className="col-span-2" info="Mis à jour automatiquement à l'enregistrement selon les plateformes.">
                 <select className="champ" value={it.status} onChange={(e) => set('status', e.target.value as ItemStatus)}>
                   {(['brouillon', 'stock', 'en_ligne', 'reserve', 'vendu'] as ItemStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                 </select>
@@ -371,6 +359,22 @@ export default function ItemEditor({ id }: { id: string }) {
           </section>
         </div>
       </div>
+
+      <section className="carte p-5 space-y-3" data-testid="bordy-section">
+        <h2 className="text-[16px] font-semibold">Bordy<InfoTip text="Bordy reçoit une copie de la fiche et publie sur les plateformes cochées." /></h2>
+        <p className="text-[13px] text-gris">À l’enregistrement, une copie de la fiche est envoyée à Bordy pour les marketplaces (Vinted, Leboncoin, Facebook). Tu peux aussi renvoyer une copie.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {it.bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy</span>}
+          {it.bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu</span>}
+          {it.bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
+          {!it.bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
+          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || it.bordy?.status === 'sending'} onClick={() => { const prev = getState().items.find((x) => x.id === it.id); const row = withSku({ ...it, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id)); upsert('items', row); setIt(row); setDirty(false); void sendToBordy(row, prev ? 'fiche.updated' : 'fiche.created'); }} data-testid="send-bordy">
+            <Send size={15} /> {it.bordy?.status === 'error' ? 'Réessayer' : 'Envoyer à Bordy'}
+          </button>
+        </div>
+        <PlatformLiveStatus item={it} />
+        {it.bordy?.status === 'error' && it.bordy.error && <p className="text-[13px] text-terre">{it.bordy.error}</p>}
+      </section>
 
       <div className="fixed bottom-0 inset-x-0 lg:left-[248px] z-20 border-t border-trait bg-papier/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-[1180px] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">

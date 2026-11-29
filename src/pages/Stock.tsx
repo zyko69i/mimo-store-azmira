@@ -51,7 +51,7 @@ export default function Stock() {
           <label className="relative col-span-2 md:col-span-1">
             <span className="sr-only">Rechercher</span>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gris" aria-hidden />
-            <input className="champ pl-9" type="search" placeholder="Référence, marque, taille, emplacement…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="stock-search" />
+            <input className="champ pl-9" type="search" placeholder="Référence, SKU, marque, taille, emplacement…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="stock-search" />
           </label>
           <select className="champ" aria-label="Plateforme" value={plat} onChange={(e) => setPlat(e.target.value)} data-testid="stock-platform">
             <option value="">Toutes plateformes</option>{PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}<option value="aucune">Publié nulle part</option>
@@ -87,6 +87,7 @@ export default function Stock() {
                   </div>
                   <div className="p-3 pb-2">
                     <p className="text-[12px] text-gris num">{i.ref}{i.size && i.size !== 'Unique' ? ' · ' + i.size : ''}</p>
+                    {i.sku && <p className="text-[11px] text-gris/80 num truncate" title="Code SKU">{i.sku}</p>}
                     <p className="font-semibold leading-snug line-clamp-2 mt-0.5">{i.title}</p>
                     <p className="text-[13px] text-gris truncate">{i.brand || i.category || '—'}</p>
                   </div>
@@ -112,7 +113,7 @@ export default function Stock() {
             <tbody>
               {list.map((i) => (
                 <tr key={i.id} className="border-b border-trait last:border-0 hover:bg-white/60">
-                  <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref} · {i.brand}</span></span></button></td>
+                  <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref}{i.brand ? ' · ' + i.brand : ''}</span>{i.sku && <span className="block text-[11px] text-gris/80 num">{i.sku}</span>}</span></button></td>
                   <td className="p-3"><StatusBadge s={i.status} /></td><td className="p-3"><PlatformLiveStatus item={i} compact /></td>
                   <td className="p-3 text-right num text-gris">{eur(i.buyPrice)}</td><td className="p-3 text-right num font-semibold">{eur(i.price)}</td><td className="p-3 text-gris">{i.location || '—'}</td>
                   <td className="p-3 text-right">{i.status !== 'vendu' && <button className="btn-ligne btn-sm" onClick={() => setSelling(i)}>Vendu</button>}</td>

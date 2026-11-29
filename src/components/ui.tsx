@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback } from 'react';
-import { X, ImageOff, Check, AlertTriangle } from 'lucide-react';
+import { X, ImageOff, Check, AlertTriangle, Info } from 'lucide-react';
 import { loadPhoto } from '../lib/store';
 import { Item, MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
 import { useBordyStatus } from '../lib/bordyStatus';
@@ -76,8 +76,21 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 }
 
-export function Field({ label, children, hint, className = '' }: { label: string; children: ReactNode; hint?: string; className?: string }) {
-  return <label className={`block ${className}`}><span className="etiquette">{label}</span>{children}{hint && <span className="block mt-1 text-[12px] text-gris">{hint}</span>}</label>;
+export function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex align-middle ml-1" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className="inline-grid place-items-center h-4 w-4 rounded-full text-gris/60 hover:text-gris focus:text-gris focus:outline-none" aria-label={`Aide : ${text}`} title={text}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }} onBlur={() => setOpen(false)}>
+        <Info size={13} strokeWidth={2} />
+      </button>
+      {open && <span role="tooltip" className="absolute left-0 top-5 z-30 w-60 rounded-md bg-encre px-2.5 py-1.5 text-[12px] font-normal normal-case tracking-normal leading-snug text-white shadow-lg">{text}</span>}
+    </span>
+  );
+}
+
+export function Field({ label, children, hint, info, className = '' }: { label: string; children: ReactNode; hint?: string; info?: string; className?: string }) {
+  return <label className={`block ${className}`}><span className="etiquette">{label}{info && <InfoTip text={info} />}</span>{children}{hint && <span className="block mt-1 text-[13px] text-encre/70">{hint}</span>}</label>;
 }
 
 export function PlatformDots({ item, size = 'sm' }: { item: Item; size?: 'sm' | 'md' }) {

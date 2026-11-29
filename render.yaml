@@ -10,6 +10,7 @@
 #   ADMIN_EMAIL — optionnel, e-mail imposé pour le premier admin
 #   BORDY_WEBHOOK_SECRET — signature des copies de fiches envoyées à Bordy
 #   BORDY_WEBHOOK_URL — optionnel (défaut : webhook Bordy)
+#   BORDY_CALLBACK_TOKEN — jeton Bearer pour que Bordy signale la mise en ligne
 services:
   - type: web
     name: mimo-store

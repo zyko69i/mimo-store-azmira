@@ -20,6 +20,7 @@ import Setup from './pages/Setup';
 import Invitation from './pages/Invitation';
 import Equipe from './pages/Equipe';
 import { AuthProvider, useAuth } from './lib/auth';
+import { BordyStatusProvider } from './lib/bordyStatus';
 
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; admin?: boolean }[] = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -163,9 +164,11 @@ export default function App() {
   return (
     <Providers>
       <AuthProvider>
+        <BordyStatusProvider>
         <Router hook={useHashLocation}>
           <AuthGate />
         </Router>
+        </BordyStatusProvider>
       </AuthProvider>
     </Providers>
   );

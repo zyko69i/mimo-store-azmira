@@ -53,10 +53,23 @@ function ensureLotLine(text) {
   return t;
 }
 
+function gramsFrom(v) {
+  if (typeof v === 'number') return v > 0 ? v : 0;
+  const m = String(v || '').replace(',', '.').match(/(\d+(?:\.\d+)?)\s*(kg|g)?/i);
+  if (!m) return 0;
+  const n = parseFloat(m[1]);
+  return (m[2] || '').toLowerCase() === 'kg' || (!m[2] && n < 30) ? n * 1000 : n;
+}
+function weightBucket(g) {
+  if (!(g > 0)) return '';
+  if (g < 250) return WEIGHTS[0]; if (g <= 500) return WEIGHTS[1]; if (g <= 1000) return WEIGHTS[2];
+  if (g <= 2000) return WEIGHTS[3]; if (g <= 5000) return WEIGHTS[4]; return WEIGHTS[5];
+}
+
 function normalizeFiche(data) {
   const category = pickClosest(data.category, CATEGORIES) || 'Autre';
   const condition = pickClosest(data.condition, CONDITIONS);
-  const weight = pickClosest(data.weight, WEIGHTS);
+  const weight = weightBucket(gramsFrom(data.weightGrams)) || pickClosest(data.weight, WEIGHTS) || weightBucket(gramsFrom(data.weight));
   const price = Math.max(0, Math.round((+data.price || 0) * 2) / 2);
   const floor = Math.max(0, Math.round((+data.floorPrice || price * 0.7) * 2) / 2);
   return {
@@ -109,9 +122,10 @@ Règles strictes :
 - details : uniquement des faits visibles et vérifiables (défauts, accessoires présents, inscriptions lues). Pas d'avis, pas de supposition, pas de mot comme "superbe", "intemporel", "soigné". Si rien de notable : "".
 - description : courte et rapide, 1 à 2 phrases factuelles maximum, sans superlatif, puis se termine exactement par « ${LOT_LINE} ».
 - price : prix de revente d'occasion réaliste en euros (nombre), tel qu'il se vend vraiment sur Vinted ou Leboncoin pour cette marque et cet état ; reste prudent. floorPrice : environ 70 à 80 % du prix.
-- weight, une seule valeur parmi : ${WEIGHTS.join(' | ')}, ou "" si impossible à estimer.
+- weightGrams : OBLIGATOIRE, poids d'expédition estimé en grammes (article + emballage), nombre entier, d'après le type d'article (ex. t-shirt 200, jean 600, pull 500, veste 1000, manteau 1500, baskets 1100, sac 800, téléphone 350, livre 450). Ne jamais laisser vide : donne ton estimation la plus probable.
+- weight : la tranche correspondant à weightGrams, une seule valeur parmi : ${WEIGHTS.join(' | ')}.
 
-Réponds uniquement avec ce JSON : {"title":"","brand":"","category":"","size":"","color":"","material":"","condition":"","details":"","description":"","price":0,"floorPrice":0,"weight":""}`;
+Réponds uniquement avec ce JSON : {"title":"","brand":"","category":"","size":"","color":"","material":"","condition":"","details":"","description":"","price":0,"floorPrice":0,"weightGrams":0,"weight":""}`;
 
 async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonMode = false } = {}) {
   const body = { model: p.model, messages, max_tokens: maxTokens, temperature };

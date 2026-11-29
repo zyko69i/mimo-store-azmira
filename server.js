@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
-import { GET as shopGet, POST as shopPost } from './api/shop.js';
+import { GET as shopGet, POST as shopPost, DELETE as shopDelete } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
-import { POST as bordyPost, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
+import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, 'dist');
@@ -17,8 +17,10 @@ const MAX_BODY = 5_000_000;
 
 const API = {
   '/api/ai': { GET: aiGet, POST: aiPost },
-  '/api/shop': { GET: shopGet, POST: shopPost },
+  '/api/shop': { GET: shopGet, POST: shopPost, DELETE: shopDelete },
   '/api/bordy': { POST: bordyPost },
+  '/api/bordy/photo': { POST: bordyPhotoPost },
+  '/api/bordy/status/ack': { POST: bordyAckPost },
   '/api/bordy/status': { GET: bordyStatusGet, POST: bordyStatusPost, DELETE: bordyStatusDelete },
 };
 
@@ -170,7 +172,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const callbackWrite = pathname === '/api/bordy/status' && (method === 'POST' || method === 'DELETE');
-      const needAuth = !callbackWrite && (pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/status' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
+      const needAuth = !callbackWrite && (pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/photo' || pathname === '/api/bordy/status' || pathname === '/api/bordy/status/ack' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {
@@ -189,7 +191,10 @@ const server = http.createServer(async (req, res) => {
         json(res, 405, { error: 'Méthode non autorisée.' });
         return;
       }
-      await sendWebResponse(await handler(webReq), res);
+      const t0 = Date.now();
+      const webRes = await handler(webReq);
+      if (!(method === 'GET' && pathname === '/api/bordy/status')) console.log(`[api] ${method} ${pathname} ${webRes.status} ${Date.now() - t0}ms`);
+      await sendWebResponse(webRes, res);
     } catch (err) {
       const status = err?.status || 500;
       if (!res.headersSent) json(res, status, { error: err?.message || 'Erreur serveur.' });

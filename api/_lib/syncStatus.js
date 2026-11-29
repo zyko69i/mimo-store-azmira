@@ -1,4 +1,5 @@
-// Statuts de mise en ligne par fiche et plateforme, persistés dans Vercel Blob.
+// Boîte aux lettres des statuts de mise en ligne : Bordy y dépose, l'app récupère puis confirme
+// (POST /api/bordy/status/ack) et l'entrée est effacée. Rien n'y reste une fois lu par l'appareil.
 import { put, get } from '@vercel/blob';
 
 const ROOT = 'mimo-sync/';
@@ -109,25 +110,18 @@ export async function setPlatformStatus(id, platform, patch) {
   });
 }
 
-export async function markSentPlatforms(id, platforms) {
-  const selected = normalizePlatforms(platforms);
+export async function ackStatuses(entries) {
   return locked(async () => {
     const store = await readStore();
-    if (!store.items[id]) store.items[id] = {};
-    const row = store.items[id];
-    const now = new Date().toISOString();
-    for (const p of PLATFORMS) {
-      const cur = row[p];
-      const wanted = selected.includes(p);
-      if (wanted) {
-        if (cur?.status === 'online') continue;
-        row[p] = { status: 'pending', url: cur?.url || '', message: '', updatedAt: now };
-      } else if (cur && (cur.status === 'online' || cur.status === 'pending' || cur.status === 'error')) {
-        row[p] = { status: 'pending', url: cur.url || '', message: cur.status === 'error' ? (cur.message || '') : '', updatedAt: now };
-      }
+    let removed = 0;
+    for (const { id, platform, updatedAt } of entries) {
+      const row = store.items[id];
+      if (!row || !row[platform] || row[platform].updatedAt !== updatedAt) continue;
+      delete row[platform]; removed++;
+      if (!Object.keys(row).length) delete store.items[id];
     }
-    await writeStore(store);
-    return publicItem(row);
+    if (removed) await writeStore(store);
+    return removed;
   });
 }
 

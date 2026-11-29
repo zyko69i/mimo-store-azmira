@@ -1,9 +1,9 @@
 // Envoi d'une copie de fiche à Bordy (webhook signé) + photos publiques sur Vercel Blob.
 import { createHmac, randomBytes } from 'node:crypto';
-import { put } from '@vercel/blob';
+import { put, list, del } from '@vercel/blob';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
-import { getAllStatuses, setPlatformStatus, markSentPlatforms, deleteStatus, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
+import { getAllStatuses, setPlatformStatus, deleteStatus, ackStatuses, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
 
 const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/15940a91-263a-5299-89ff-1d3188353bc1').trim();
 const secret = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim();
@@ -36,37 +36,91 @@ async function publicPhotoUrl(itemId, index, data) {
   return stored.url;
 }
 
-function signAndPost(payload) {
+async function postOnce(rawBody, key) {
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac('sha256', key).update(`${t}.${rawBody}`).digest('hex');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20_000);
+  try {
+    return await fetch(WEBHOOK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Mimo-Signature': `t=${t},v1=${v1}` },
+      body: rawBody,
+      signal: ctl.signal,
+    });
+  } finally { clearTimeout(timer); }
+}
+
+// Envoi signé au webhook de Bordy, avec 2 nouveaux essais si le réseau ou le webhook flanche.
+async function signAndPost(payload) {
   const key = secret();
   if (!key) throw Object.assign(new Error('BORDY_WEBHOOK_SECRET n’est pas configuré.'), { status: 503 });
   const rawBody = JSON.stringify(payload);
-  const t = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', key).update(`${t}.${rawBody}`).digest('hex');
-  return fetch(WEBHOOK, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Mimo-Signature': `t=${t},v1=${v1}`,
-    },
-    body: rawBody,
-  }).then(async (r) => {
-    if (r.status < 200 || r.status >= 300) {
-      const errText = await r.text().catch(() => '');
-      throw Object.assign(new Error(`Bordy n’a pas confirmé la réception (${r.status}).`), { status: 502, detail: errText.slice(0, 200) });
+  let last = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await postOnce(rawBody, key);
+      const text = await r.text().catch(() => '');
+      if (r.status >= 200 && r.status < 300) {
+        let runId = '';
+        try { runId = String(JSON.parse(text)?.runUuid || ''); } catch { /* corps non JSON */ }
+        return { status: r.status, runId, attempt };
+      }
+      last = Object.assign(new Error(`Bordy n’a pas confirmé la réception (${r.status}).`), { status: 502, webhookStatus: r.status, detail: text.slice(0, 200) });
+      if (r.status < 500 && r.status !== 429) break;
+    } catch (e) {
+      last = Object.assign(new Error(e?.name === 'AbortError' ? 'Le webhook de Bordy ne répond pas (délai dépassé).' : 'Webhook de Bordy injoignable.'), { status: 502, webhookStatus: 0 });
     }
-    return r;
-  });
+    if (attempt < 3) await new Promise((res) => setTimeout(res, 1500 * attempt));
+  }
+  throw last;
+}
+
+// Photos envoyées à Bordy : transitoires, effacées au bout de 7 jours.
+let lastCleanup = 0;
+async function cleanupOldPhotos() {
+  if (!configuredBlob() || Date.now() - lastCleanup < 60 * 60 * 1000) return;
+  lastCleanup = Date.now();
+  try {
+    const limit = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let cursor;
+    do {
+      const page = await list({ prefix: 'mimo-bordy/', cursor, limit: 1000 });
+      const old = page.blobs.filter((b) => new Date(b.uploadedAt).getTime() < limit).map((b) => b.url);
+      if (old.length) await del(old);
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+  } catch (e) { console.warn('[bordy] nettoyage des photos impossible:', e?.message || e); }
+}
+
+// Une photo à la fois (petites requêtes, fiables sur mobile) → URL publique pour Bordy.
+export async function POST_PHOTO(request) {
+  if (rateLimited(request, 80)) return json(429, { error: 'Trop d’envois, patiente une minute.' });
+  try {
+    const body = await readJson(request, 2_600_000);
+    const id = clean(body.id, 40) || 'fiche';
+    const index = Math.max(0, Math.min(9, Math.floor(+body.index || 0)));
+    const url = await publicPhotoUrl(id, index, body.data);
+    return json(200, { ok: true, url });
+  } catch (e) {
+    console.warn('[bordy] photo refusée:', e.status || 500, e.message);
+    return json(e.status || 500, { error: e.message || 'Photo non envoyée.' });
+  }
 }
 
 export async function POST(request) {
-  if (rateLimited(request, 20)) return json(429, { error: 'Trop d’envois, patiente une minute.' });
+  if (rateLimited(request, 40)) return json(429, { error: 'Trop d’envois, patiente une minute.' });
+  const started = Date.now();
+  let logEvent = '?', logId = '';
   try {
     const body = await readJson(request, 4_000_000);
     const event = clean(body.event, 40);
+    logEvent = event;
     if (!['fiche.created', 'fiche.updated', 'test'].includes(event)) {
       return json(400, { error: 'Événement inconnu.' });
     }
     const id = clean(body.id, 40);
+    logId = id;
     const title = clean(body.title, 120);
     if (event !== 'test' && (!id || !title)) return json(400, { error: 'Fiche incomplète (id et titre requis).' });
 
@@ -91,17 +145,23 @@ export async function POST(request) {
       material: clean(body.material, 80),
       condition: clean(body.condition, 60),
       sku: clean(body.sku, 40),
+      ref: clean(body.ref, 20),
+      details: clean(body.details, 800),
+      floorPrice: Math.max(0, Math.round((+body.floorPrice || 0) * 100) / 100),
+      weight: clean(body.weight, 30),
+      location: clean(body.location, 60),
+      status: clean(body.status, 20),
+      updatedAt: clean(body.updatedAt, 40),
       photos,
       createdAt: clean(body.createdAt, 40) || new Date().toISOString(),
       platforms: normalizePlatforms(body.platforms),
     };
-    await signAndPost(payload);
-    let statuses = {};
-    if (event !== 'test' && payload.id) {
-      try { statuses = await markSentPlatforms(payload.id, payload.platforms); } catch { statuses = {}; }
-    }
-    return json(200, { ok: true, received: true, photos, statuses });
+    const sent = await signAndPost(payload);
+    console.log(`[bordy] ${event} id=${payload.id} platforms=${payload.platforms.join(',') || '-'} photos=${photos.length} webhook=${sent.status} essai=${sent.attempt} run=${sent.runId || '-'} ${Date.now() - started}ms`);
+    void cleanupOldPhotos();
+    return json(200, { ok: true, received: true, photos, runId: sent.runId, webhookStatus: sent.status });
   } catch (e) {
+    console.warn(`[bordy] ÉCHEC ${logEvent} id=${logId || '-'} status=${e.status || 500} webhook=${e.webhookStatus ?? '-'} ${e.message}${e.detail ? ' | ' + e.detail : ''} ${Date.now() - started}ms`);
     return json(e.status || 500, { error: e.message || 'Envoi à Bordy impossible.' });
   }
 }
@@ -128,6 +188,20 @@ export async function GET_STATUS(request) {
     return json(200, await getAllStatuses());
   } catch (e) {
     return json(e.status || 500, { error: e.message || 'Statuts indisponibles.' });
+  }
+}
+
+// L'app a bien enregistré ces statuts sur l'appareil : on les efface du serveur.
+export async function POST_ACK(request) {
+  try {
+    const body = await readJson(request, 200_000);
+    const entries = (Array.isArray(body.entries) ? body.entries : []).slice(0, 500).map((e) => ({
+      id: clean(e?.id, 40), platform: clean(e?.platform, 20).toLowerCase(), updatedAt: clean(e?.updatedAt, 40),
+    })).filter((e) => e.id && isMarketplace(e.platform) && e.updatedAt);
+    const removed = entries.length ? await ackStatuses(entries) : 0;
+    return json(200, { ok: true, removed });
+  } catch (e) {
+    return json(e.status || 500, { error: e.message || 'Confirmation impossible.' });
   }
 }
 

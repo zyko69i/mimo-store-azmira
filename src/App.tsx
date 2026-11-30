@@ -25,6 +25,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { BordyStatusProvider } from './lib/bordyStatus';
 import { onBordyImport } from './lib/bordyImport';
 import ImportNotice from './components/ImportNotice';
+import { BackupLine } from './components/BackupStatus';
 
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; admin?: boolean }[] = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -94,7 +95,7 @@ function Shell() {
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[248px] flex-col bg-encre px-4 py-6">
         <div className="px-3 mb-8"><Brand /></div>
         <NavLinks />
-        <div className="mt-auto px-3 pt-6 text-[12px] text-creme/40">Données enregistrées sur cet appareil</div>
+        <div className="mt-auto px-3 pt-6 text-[12px] text-creme/40">Données enregistrées sur cet appareil<BackupLine className="mt-1" /></div>
       </aside>
 
       {menu && (
@@ -102,6 +103,10 @@ function Shell() {
           <aside className="absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-encre px-4 pt-[max(20px,env(safe-area-inset-top))] pb-6 flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between px-3 mb-8"><Brand /><button className="text-creme/80 p-2 -mr-2" aria-label="Fermer le menu" onClick={() => setMenu(false)}><X size={22} /></button></div>
             <NavLinks onPick={() => setMenu(false)} />
+            <div className="mt-auto px-3 pt-6 space-y-2">
+              <MobileSession />
+              <BackupLine className="text-[12px] text-creme/40" />
+            </div>
           </aside>
         </div>
       )}
@@ -153,6 +158,19 @@ function HeaderSession() {
       <span className="max-w-[160px] truncate text-[12px] text-gris" title={user.email}>{user.email}</span>
       <button className="btn-ligne btn-sm" type="button" onClick={async () => { await logout(); nav('/login'); }} aria-label="Se déconnecter"><LogOut size={15} /> Sortir</button>
     </span>
+  );
+}
+
+// Sur iPhone, l'en-tête n'a pas la place du bouton « Sortir » : il est dans le menu.
+function MobileSession() {
+  const { user, logout } = useAuth();
+  const [, nav] = useLocation();
+  if (!user) return null;
+  return (
+    <div className="flex items-center gap-2 text-[12px] text-creme/60">
+      <span className="flex-1 truncate" title={user.email}>{user.email}</span>
+      <button className="inline-flex items-center gap-1.5 rounded-md border border-creme/20 px-2.5 min-h-[36px] text-creme/80" type="button" onClick={async () => { await logout(); nav('/login'); }} data-testid="mobile-logout"><LogOut size={14} /> Sortir</button>
+    </div>
   );
 }
 

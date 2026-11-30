@@ -94,6 +94,7 @@ export async function sendToBordy(id: string, event: BordyEvent, opts: { backgro
       color: row.color, material: row.material, condition: row.condition, details: row.details, sku: row.sku, ref: row.ref,
       weight: row.weight, location: row.location, status: row.status,
       photos, createdAt: row.createdAt, updatedAt: row.updatedAt, platforms: selectedMarketplaces(row),
+      externalKey: row.externalKey || '', source: row.source || '',
     };
     const data = await withRetry(() => post<{ ok: boolean; runId?: string; webhookStatus?: number }>('/api/bordy', payload));
     markPendingLocally(row);

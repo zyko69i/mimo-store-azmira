@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'wouter';
-import { ExternalLink, Upload, Copy, EyeOff } from 'lucide-react';
+import { Link, useLocation } from 'wouter';
+import { ExternalLink, Upload, Copy, EyeOff, Eye, PenLine } from 'lucide-react';
+import { PhotoViewer } from '../components/PhotoViewer';
 import { useStore, upsert, photoForUpload } from '../lib/store';
 import { eur, fdate } from '../lib/domain';
 import { Photo, initials, useToast, Empty, copyText } from '../components/ui';
@@ -11,6 +12,9 @@ export default function Vitrine() {
   const { items, settings } = useStore((s) => s);
   const toast = useToast();
   const [busy, setBusy] = useState('');
+  const [, nav] = useLocation();
+  const [view, setView] = useState<string | null>(null);
+  const viewed = view ? items.find((i) => i.id === view) : undefined;
   const [remote, setRemote] = useState<{ configured: boolean; published?: boolean; updatedAt?: string; count?: number; error?: string } | null>(null);
   const shown = items.filter((i) => i.status !== 'vendu' && i.platforms.vitrine?.on);
   const candidates = items.filter((i) => i.status !== 'vendu' && i.status !== 'brouillon' && !i.platforms.vitrine?.on);
@@ -79,8 +83,11 @@ export default function Vitrine() {
           <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {shown.map((i) => (
               <li key={i.id} className="carte overflow-hidden">
-                <Photo id={i.photos[0]} alt={i.title} className="aspect-[4/5] w-full" fallback={initials(i)} />
-                <div className="p-3"><p className="text-[14px] font-medium truncate">{i.title}</p><p className="text-[13px] num">{eur(i.price)}</p>
+                <button type="button" className="block w-full text-left" onClick={() => setView(i.id)} aria-label={`Voir ${i.title}`} data-testid={`vit-open-${i.id}`}>
+                  <Photo id={i.photos[0]} alt={i.title} className="aspect-[4/5] w-full" fallback={initials(i)} />
+                  <div className="px-3 pt-3"><p className="text-[14px] font-medium truncate">{i.title}</p><p className="text-[13px] num">{eur(i.platforms.vitrine?.price || i.price)}{i.photos.length > 1 ? <span className="text-gris"> · {i.photos.length} photos</span> : null}</p></div>
+                </button>
+                <div className="px-3 pb-3">
                   <button className="mt-2 btn-ligne btn-sm w-full" onClick={() => toggle(i.id, false)}><EyeOff size={14} /> Retirer</button></div>
               </li>
             ))}
@@ -93,13 +100,25 @@ export default function Vitrine() {
           <ul className="mt-3 divide-y divide-trait">
             {candidates.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-2">
-                <Photo id={i.photos[0]} alt="" className="h-11 w-11 rounded" fallback={initials(i)} />
-                <span className="flex-1 min-w-0 truncate text-[14px]">{i.title} <span className="text-gris num">· {eur(i.price)}</span></span>
+                <button type="button" className="flex flex-1 min-w-0 items-center gap-3 text-left min-h-[44px]" onClick={() => setView(i.id)} aria-label={`Voir ${i.title}`}>
+                  <Photo id={i.photos[0]} alt="" className="h-11 w-11 rounded shrink-0" fallback={initials(i)} />
+                  <span className="flex-1 min-w-0 truncate text-[14px]">{i.title} <span className="text-gris num">· {eur(i.price)}</span></span>
+                </button>
                 <button className="btn-doux btn-sm" onClick={() => toggle(i.id, true)} data-testid={`vit-add-${i.id}`}>Ajouter</button>
               </li>
             ))}
           </ul>
         </section>
+      )}
+      {viewed && (
+        <PhotoViewer photos={viewed.photos} title={viewed.title} onClose={() => setView(null)}
+          caption={<p className="text-[14px] text-creme/80"><span className="num font-semibold text-creme">{eur(viewed.platforms.vitrine?.price || viewed.price)}</span>{[viewed.ref, viewed.size && 'T. ' + viewed.size, viewed.condition].filter(Boolean).map((x) => ' · ' + x).join('')}</p>}
+          actions={<>
+            <button className="btn-doux btn-sm" onClick={() => { setView(null); nav('/article/' + viewed.id); }} data-testid="viewer-edit"><PenLine size={14} /> Ouvrir la fiche</button>
+            {viewed.platforms.vitrine?.on
+              ? <button className="btn-sm btn border border-creme/30 text-creme" onClick={() => { toggle(viewed.id, false); setView(null); }}><EyeOff size={14} /> Retirer de la vitrine</button>
+              : <button className="btn-sm btn border border-creme/30 text-creme" onClick={() => { toggle(viewed.id, true); setView(null); }}><Eye size={14} /> Mettre en vitrine</button>}
+          </>} />
       )}
     </div>
   );

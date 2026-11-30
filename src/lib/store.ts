@@ -148,10 +148,11 @@ const photoCache = new Map<string, string>();
 export async function savePhoto(dataUrl: string) { const id = 'ph_' + Math.random().toString(36).slice(2, 12); await idbSet(id, dataUrl, photoStore); photoCache.set(id, dataUrl); return id; }
 export async function loadPhoto(id: string) {
   if (id.startsWith('/')) return '.' + id; // photo de démonstration servie par le site
+  if (/^(https?:|data:image\/|blob:)/i.test(id)) return id; // photo distante (lien signé Bordy, import) ou déjà en mémoire
   if (photoCache.has(id)) return photoCache.get(id)!;
   const v = (await idbGet(id, photoStore)) as string | undefined; if (v) photoCache.set(id, v); return v || '';
 }
-export async function deletePhoto(id: string) { if (id.startsWith('/')) return; photoCache.delete(id); await idbDel(id, photoStore); }
+export async function deletePhoto(id: string) { if (id.startsWith('/') || /^(https?:|data:|blob:)/i.test(id)) return; photoCache.delete(id); await idbDel(id, photoStore); }
 
 // Lecture d'une photo : orientation EXIF appliquée, côté long limité, JPEG.
 export async function fileToJpeg(file: Blob, maxSide = 1600, quality = 0.86): Promise<string> {
@@ -177,7 +178,7 @@ export async function photoForUpload(id: string, maxSide = 1200) {
 // ---------- Sauvegarde complète (données + photos) ----------
 export async function exportBackup() {
   const ids = new Set<string>();
-  for (const i of state.items) for (const p of i.photos) if (!p.startsWith('/')) ids.add(p);
+  for (const i of state.items) for (const p of i.photos) if (!p.startsWith('/') && !/^(https?:|data:|blob:)/i.test(p)) ids.add(p);
   const photos: Record<string, string> = {};
   for (const id of ids) { const v = await loadPhoto(id); if (v) photos[id] = v; }
   return { app: 'mimo-store-azmira', version: 2, exportedAt: new Date().toISOString(), data: state, photos };

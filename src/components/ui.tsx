@@ -5,14 +5,16 @@ import { Item, MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarket
 import { useBordyStatus } from '../lib/bordyStatus';
 
 export function Photo({ id, alt, className = '', fallback }: { id?: string; alt: string; className?: string; fallback?: string }) {
-  const [src, setSrc] = useState(id && id.startsWith('/') ? id : '');
-  useEffect(() => { let on = true; if (id) loadPhoto(id).then((s) => on && setSrc(s)); else setSrc(''); return () => { on = false; }; }, [id]);
-  if (!src) return (
+  const direct = (v?: string) => (v && (v.startsWith('/') || /^(https?:|data:image\/|blob:)/i.test(v)) ? v : '');
+  const [src, setSrc] = useState(direct(id));
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { let on = true; setBroken(false); if (id) loadPhoto(id).then((s) => on && setSrc(s)); else setSrc(''); return () => { on = false; }; }, [id]);
+  if (!src || broken) return (
     <div className={`flex items-center justify-center bg-or-clair/50 text-or-fonce ${className}`} aria-label={alt} role="img">
       {fallback ? <span className="font-display text-3xl">{fallback}</span> : <ImageOff size={20} aria-hidden />}
     </div>
   );
-  return <img src={src} alt={alt} loading="lazy" decoding="async" className={`object-cover ${className}`} />;
+  return <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className={`object-cover ${className}`} />;
 }
 export const initials = (i: Pick<Item, 'title' | 'brand'>) => ((i.brand || i.title || '?').trim()[0] || '?').toUpperCase();
 
@@ -79,8 +81,8 @@ export function Providers({ children }: { children: ReactNode }) {
 export function InfoTip({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <span className="relative inline-flex align-middle ml-1" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" className="inline-grid place-items-center h-4 w-4 rounded-full text-gris/60 hover:text-gris focus:text-gris focus:outline-none" aria-label={`Aide : ${text}`} title={text}
+    <span className="relative inline-flex align-middle ml-1" onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)} onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}>
+      <button type="button" className="inline-grid place-items-center h-6 w-6 -m-1 rounded-full text-gris/60 hover:text-gris focus:text-gris focus:outline-none" aria-label={`Aide : ${text}`} title={text}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }} onBlur={() => setOpen(false)}>
         <Info size={13} strokeWidth={2} />
       </button>

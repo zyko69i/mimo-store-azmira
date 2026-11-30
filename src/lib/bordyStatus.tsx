@@ -5,7 +5,15 @@ import { createContext, useCallback, useContext, useEffect, type ReactNode } fro
 import { MarketplaceId, MARKETPLACE_IDS, LiveRow, PlatformLive, LiveStatus } from './domain';
 import { api } from './listing';
 import { useAuth } from './auth';
-import { useStore, mergeLive, flushNow } from './store';
+import { useStore, mergeLive, flushNow, getState, storeReady } from './store';
+
+function resolveItemId(raw: string) {
+  const items = getState().items;
+  if (items.some((i) => i.id === raw)) return raw;
+  const k = String(raw || '').trim().toLowerCase();
+  const hit = items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k);
+  return hit ? hit.id : raw;
+}
 import { startBordyOutbox } from './bordySend';
 import { pullBordyImports } from './bordyImport';
 
@@ -22,10 +30,15 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
     // Articles déposés par Bordy : importés d'abord (admin uniquement), pour que leurs statuts s'y rattachent.
     if (user.role === 'admin') await pullBordyImports().catch(() => 0);
     try {
+      await storeReady;
       const data = await api<{ items?: StatusMap }>('/api/bordy/status');
       const entries: { id: string; platform: string; updatedAt: string }[] = [];
       for (const [id, row] of Object.entries(data.items || {})) {
-        mergeLive(id, row);
+        // Bordy peut désigner la fiche par son id, sa référence (MS-0001) ou son SKU, sans tenir compte de la casse.
+        const target = resolveItemId(id);
+        mergeLive(target, row);
+        // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard.
+        if (!getState().items.some((i) => i.id === target)) continue;
         for (const [platform, v] of Object.entries(row || {})) if (v?.updatedAt) entries.push({ id, platform, updatedAt: v.updatedAt });
       }
       if (entries.length && (await flushNow())) await api('/api/bordy/status/ack', { entries }).catch(() => undefined);

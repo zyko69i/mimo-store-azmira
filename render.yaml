@@ -20,7 +20,7 @@ services:
     branch: render-deploy
     buildCommand: npm ci && npm run build
     startCommand: npm start
-    healthCheckPath: /api/ai
+    healthCheckPath: /api/health
     autoDeployTrigger: commit
     envVars:
       - key: NODE_VERSION

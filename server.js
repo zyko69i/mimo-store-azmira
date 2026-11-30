@@ -8,6 +8,7 @@ import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost, DELETE as shopDelete } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
 import { POST_ITEMS as importPost, DELETE_ITEMS as importDelete, GET_ITEMS as importGet, GET_MAP as importMapGet, GET_PHOTO as importPhotoGet, POST_ACK as importAckPost } from './api/bordyImport.js';
+import { POST_PART as backupPartPost, POST_COMMIT as backupCommitPost, GET_STATE as backupStateGet, GET_LIST as backupListGet, GET_DOWNLOAD as backupDownloadGet, DELETE_BACKUP as backupDelete } from './api/bordyBackup.js';
 import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_MEDIA as bordyMediaGet, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,12 +30,17 @@ const API = {
   '/api/bordy/items/ack': { POST: importAckPost },
   '/api/bordy/items/photo': { GET: importPhotoGet },
   '/api/bordy/items/map': { GET: importMapGet },
+  '/api/bordy/backup': { GET: backupListGet, DELETE: backupDelete },
+  '/api/bordy/backup/download': { GET: backupDownloadGet },
+  '/api/bordy/backup/part': { POST: backupPartPost },
+  '/api/bordy/backup/commit': { POST: backupCommitPost },
+  '/api/bordy/backup/state': { GET: backupStateGet },
 };
 
 // Routes réservées à l'admin connecté (l'import arrive sur l'appareil de l'admin).
-const ADMIN_ONLY = new Set(['GET /api/bordy/items', 'POST /api/bordy/items/ack', 'GET /api/bordy/items/photo']);
+const ADMIN_ONLY = new Set(['GET /api/bordy/items', 'POST /api/bordy/items/ack', 'GET /api/bordy/items/photo', 'POST /api/bordy/backup/part', 'POST /api/bordy/backup/commit', 'GET /api/bordy/backup/state']);
 // Routes appelées par Bordy avec le jeton Bearer (vérifié dans le handler).
-const BEARER_ROUTES = new Set(['POST /api/bordy/status', 'DELETE /api/bordy/status', 'POST /api/bordy/items', 'DELETE /api/bordy/items', 'GET /api/bordy/items/map']);
+const BEARER_ROUTES = new Set(['POST /api/bordy/status', 'DELETE /api/bordy/status', 'POST /api/bordy/items', 'DELETE /api/bordy/items', 'GET /api/bordy/items/map', 'GET /api/bordy/backup', 'GET /api/bordy/backup/download', 'DELETE /api/bordy/backup']);
 
 const MIME = {
   '.css': 'text/css; charset=utf-8',
@@ -52,6 +58,13 @@ const MIME = {
   '.webp': 'image/webp',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+};
+
+// En-têtes de sécurité de base, sur toutes les réponses.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
 };
 
 function json(res, status, body) {
@@ -164,6 +177,7 @@ function serveStatic(urlPath, res) {
 }
 
 const server = http.createServer(async (req, res) => {
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   const host = req.headers.host || `localhost:${PORT}`;
   const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   let pathname = '/';
@@ -174,6 +188,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+
+  // Contrôle de santé Render (sans session, sans stockage).
+  if (pathname === '/api/health') {
+    json(res, 200, { ok: true });
+    return;
+  }
 
   if (pathname.startsWith('/api')) {
     const method = (req.method || 'GET').toUpperCase();
@@ -186,7 +206,7 @@ const server = http.createServer(async (req, res) => {
       const routeKey = `${method} ${pathname}`;
       const callbackWrite = BEARER_ROUTES.has(routeKey);
       const adminOnly = ADMIN_ONLY.has(routeKey);
-      const needAuth = !callbackWrite && (adminOnly || pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/photo' || pathname === '/api/bordy/status' || pathname === '/api/bordy/status/ack' || pathname.startsWith('/api/bordy/items') || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
+      const needAuth = !callbackWrite && (adminOnly || pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/photo' || pathname === '/api/bordy/status' || pathname === '/api/bordy/status/ack' || pathname.startsWith('/api/bordy/items') || pathname.startsWith('/api/bordy/backup') || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {

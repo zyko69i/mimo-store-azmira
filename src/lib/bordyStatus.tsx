@@ -7,6 +7,7 @@ import { api } from './listing';
 import { useAuth } from './auth';
 import { useStore, mergeLive, flushNow } from './store';
 import { startBordyOutbox } from './bordySend';
+import { pullBordyImports } from './bordyImport';
 
 export type { LiveStatus, PlatformLive };
 export type StatusMap = Record<string, LiveRow>;
@@ -18,6 +19,8 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!user) return;
+    // Articles déposés par Bordy : importés d'abord (admin uniquement), pour que leurs statuts s'y rattachent.
+    if (user.role === 'admin') await pullBordyImports().catch(() => 0);
     try {
       const data = await api<{ items?: StatusMap }>('/api/bordy/status');
       const entries: { id: string; platform: string; updatedAt: string }[] = [];

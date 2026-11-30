@@ -7,13 +7,18 @@ export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expens
   /** Statuts de mise en ligne par fiche, gardés sur l'appareil (le serveur ne sert que de boîte aux lettres). */
   live?: Record<string, LiveRow>;
   /** Migration unique des données serveur vers l'appareil. */
-  migratedLocalV1?: string }
+  migratedLocalV1?: string;
+  /** Dernier import d'articles par Bordy (pour l'avis « X articles importés par Bordy »). */
+  bordyImport?: { count: number; at: string; total?: number } }
 const dataStore = createStore('mimo-store-azmira', 'data');
 const photoStore = createStore('mimo-store-azmira-photos', 'photos');
 const KEY = 'state-v1';
 
 let state: State = { items: [], sales: [], clients: [], expenses: [], settings: DEFAULT_SETTINGS };
 let ready = false;
+let resolveReady: () => void = () => undefined;
+/** Se résout quand la sauvegarde de l'appareil est chargée (à attendre avant toute écriture en tâche de fond). */
+export const storeReady: Promise<void> = new Promise((r) => { resolveReady = r; });
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let saveTimer: any;
@@ -65,7 +70,7 @@ export async function initStore() {
     state = { ...state, items };
     await persist();
   }
-  ready = true; emit();
+  ready = true; emit(); resolveReady();
   void requestPersistentStorage();
 }
 function randomKey() { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }

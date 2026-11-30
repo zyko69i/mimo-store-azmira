@@ -33,6 +33,12 @@ export interface Item {
   createdAt: string; updatedAt: string;
   bordy?: { status: 'sending' | 'sent' | 'received' | 'error'; at?: string; error?: string; attempts?: number; runId?: string; event?: 'fiche.created' | 'fiche.updated'; nextRetryAt?: string };
   marketplaces?: MarketplaceId[];
+  /** Annonce importée par Bordy : clé de la plateforme d'origine (ex. « vinted:123 »). */
+  externalKey?: string;
+  /** Origine de la fiche, ex. « Import Bordy ». */
+  source?: string;
+  /** Version du dernier import appliqué (évite de réappliquer le même dépôt). */
+  importVersion?: string;
 }
 
 export function selectedMarketplaces(item: Pick<Item, 'marketplaces' | 'platforms'>): MarketplaceId[] {

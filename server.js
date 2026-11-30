@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GET as aiGet, POST as aiPost } from './api/ai.js';
 import { GET as shopGet, POST as shopPost, DELETE as shopDelete } from './api/shop.js';
 import { handleAuth, getSession } from './api/auth.js';
+import { POST_ITEMS as importPost, DELETE_ITEMS as importDelete, GET_ITEMS as importGet, GET_MAP as importMapGet, GET_PHOTO as importPhotoGet, POST_ACK as importAckPost } from './api/bordyImport.js';
 import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_MEDIA as bordyMediaGet, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,7 @@ const DIST = path.resolve(__dirname, 'dist');
 const PORT = Number(process.env.PORT) || 10000;
 const HOST = '0.0.0.0';
 const MAX_BODY = 5_000_000;
+const MAX_BODY_IMPORT = 20_000_000; // import Bordy : photos base64 possibles
 
 const API = {
   '/api/ai': { GET: aiGet, POST: aiPost },
@@ -23,7 +25,16 @@ const API = {
   '/api/bordy/media': { GET: bordyMediaGet },
   '/api/bordy/status/ack': { POST: bordyAckPost },
   '/api/bordy/status': { GET: bordyStatusGet, POST: bordyStatusPost, DELETE: bordyStatusDelete },
+  '/api/bordy/items': { GET: importGet, POST: importPost, DELETE: importDelete },
+  '/api/bordy/items/ack': { POST: importAckPost },
+  '/api/bordy/items/photo': { GET: importPhotoGet },
+  '/api/bordy/items/map': { GET: importMapGet },
 };
+
+// Routes réservées à l'admin connecté (l'import arrive sur l'appareil de l'admin).
+const ADMIN_ONLY = new Set(['GET /api/bordy/items', 'POST /api/bordy/items/ack', 'GET /api/bordy/items/photo']);
+// Routes appelées par Bordy avec le jeton Bearer (vérifié dans le handler).
+const BEARER_ROUTES = new Set(['POST /api/bordy/status', 'DELETE /api/bordy/status', 'POST /api/bordy/items', 'DELETE /api/bordy/items', 'GET /api/bordy/items/map']);
 
 const MIME = {
   '.css': 'text/css; charset=utf-8',
@@ -53,13 +64,13 @@ function json(res, status, body) {
   res.end(payload);
 }
 
-function collectBody(req) {
+function collectBody(req, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         const err = new Error('Requête trop volumineuse.');
         err.status = 413;
         reject(err);
@@ -73,7 +84,7 @@ function collectBody(req) {
   });
 }
 
-async function toWebRequest(req, origin) {
+async function toWebRequest(req, origin, max = MAX_BODY) {
   const method = (req.method || 'GET').toUpperCase();
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
@@ -83,7 +94,7 @@ async function toWebRequest(req, origin) {
   const url = origin + (req.url || '/');
   const hasBody = method !== 'GET' && method !== 'HEAD';
   if (!hasBody) return new Request(url, { method, headers });
-  const body = await collectBody(req);
+  const body = await collectBody(req, max);
   return new Request(url, { method, headers, body, duplex: 'half' });
 }
 
@@ -167,17 +178,23 @@ const server = http.createServer(async (req, res) => {
   if (pathname.startsWith('/api')) {
     const method = (req.method || 'GET').toUpperCase();
     try {
-      const webReq = await toWebRequest(req, `${proto}://${host}`);
+      const webReq = await toWebRequest(req, `${proto}://${host}`, pathname === '/api/bordy/items' ? MAX_BODY_IMPORT : MAX_BODY);
       if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
         await sendWebResponse(await handleAuth(webReq), res);
         return;
       }
-      const callbackWrite = pathname === '/api/bordy/status' && (method === 'POST' || method === 'DELETE');
-      const needAuth = !callbackWrite && (pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/photo' || pathname === '/api/bordy/status' || pathname === '/api/bordy/status/ack' || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
+      const routeKey = `${method} ${pathname}`;
+      const callbackWrite = BEARER_ROUTES.has(routeKey);
+      const adminOnly = ADMIN_ONLY.has(routeKey);
+      const needAuth = !callbackWrite && (adminOnly || pathname === '/api/ai' || pathname === '/api/bordy' || pathname === '/api/bordy/photo' || pathname === '/api/bordy/status' || pathname === '/api/bordy/status/ack' || pathname.startsWith('/api/bordy/items') || (pathname === '/api/shop' && method !== 'GET' && method !== 'HEAD'));
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {
           json(res, 401, { error: 'Connexion requise.' });
+          return;
+        }
+        if (adminOnly && session.role !== 'admin') {
+          json(res, 403, { error: 'Réservé à l’administrateur.' });
           return;
         }
       }
@@ -194,7 +211,7 @@ const server = http.createServer(async (req, res) => {
       }
       const t0 = Date.now();
       const webRes = await handler(webReq);
-      if (!(method === 'GET' && pathname === '/api/bordy/status')) console.log(`[api] ${method} ${pathname} ${webRes.status} ${Date.now() - t0}ms`);
+      if (!(method === 'GET' && (pathname === '/api/bordy/status' || pathname === '/api/bordy/items' || pathname === '/api/bordy/items/photo'))) console.log(`[api] ${method} ${pathname} ${webRes.status} ${Date.now() - t0}ms`);
       await sendWebResponse(webRes, res);
     } catch (err) {
       const status = err?.status || 500;

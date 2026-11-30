@@ -185,6 +185,8 @@ export async function POST(request) {
       photos,
       createdAt: clean(body.createdAt, 40) || new Date().toISOString(),
       platforms: normalizePlatforms(body.platforms),
+      externalKey: clean(body.externalKey, 160),
+      source: clean(body.source, 40),
     };
     const sent = await signAndPost(payload);
     console.log(`[bordy] ${event} id=${payload.id} platforms=${payload.platforms.join(',') || '-'} photos=${photos.length} webhook=${sent.status} essai=${sent.attempt} run=${sent.runId || '-'} ${Date.now() - started}ms`);

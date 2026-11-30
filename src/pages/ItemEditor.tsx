@@ -355,7 +355,8 @@ export default function ItemEditor({ id }: { id: string }) {
           {bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy…</span>}
           {bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu{bordy.at ? ' · ' + new Date(bordy.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>}
           {bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
-          {!bordy?.status && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
+          {!bordy?.status && !it.source && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
+          {!bordy?.status && it.source && <span className="pastille bg-or-clair text-or-fonce" data-testid="item-source">{it.source}{it.externalKey ? ' · ' + it.externalKey : ''}</span>}
           <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || bordy?.status === 'sending'} onClick={() => { if (dirty || isNew || !stored) save(false); else void sendToBordy(it.id, 'fiche.updated'); }} data-testid="send-bordy">
             <Send size={15} /> {bordy?.status === 'error' ? 'Réessayer maintenant' : 'Renvoyer à Bordy'}
           </button>

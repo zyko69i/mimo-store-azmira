@@ -23,6 +23,8 @@ import Invitation from './pages/Invitation';
 import Equipe from './pages/Equipe';
 import { AuthProvider, useAuth } from './lib/auth';
 import { BordyStatusProvider } from './lib/bordyStatus';
+import { onBordyImport } from './lib/bordyImport';
+import ImportNotice from './components/ImportNotice';
 
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; admin?: boolean }[] = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -72,6 +74,7 @@ function Brand() {
 function BordyToasts() {
   const toast = useToast();
   useEffect(() => onBordyEvent((m) => toast(m.text, m.kind === 'error' ? 'warn' : undefined)), [toast]);
+  useEffect(() => onBordyImport((n) => toast(`${n} ${n > 1 ? 'articles importés' : 'article importé'} par Bordy`)), [toast]);
   useEffect(() => { void migrateServerDataToDevice().then((r) => { if (r?.imported) toast(`${r.imported} article(s) récupéré(s) du serveur et enregistré(s) sur cet appareil.`); }); }, []);
   return null;
 }
@@ -114,6 +117,7 @@ function Shell() {
       </header>
 
       <main id="contenu" tabIndex={-1} className="mx-auto max-w-[1180px] px-4 sm:px-6 pt-6 pb-24 outline-none">
+        <ImportNotice />
         <Switch>
           <Route path="/" component={Dashboard} />
           <Route path="/stock" component={Stock} />

@@ -5,9 +5,10 @@ import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrC
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
 import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip, NumInput } from '../components/ui';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip, NumInput, copyText } from '../components/ui';
 import { sendToBordy } from '../lib/bordySend';
 import SellModal from '../components/SellModal';
+import { PhotoViewer } from '../components/PhotoViewer';
 
 const SLOTS = ['Devant', 'Dos', 'Étiquette', 'Détail', 'Défaut', 'Autre'];
 
@@ -26,6 +27,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const [qr, setQr] = useState('');
   const [labelIdx, setLabelIdx] = useState(2);
   const [copied, setCopied] = useState(false);
+  const [viewPhoto, setViewPhoto] = useState<number | null>(null);
   const autoAnalyzed = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const confirm = useConfirm(); const toast = useToast();
@@ -173,7 +175,7 @@ export default function ItemEditor({ id }: { id: string }) {
     <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <button onClick={() => navigate('/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> Stock</button>
+          <button onClick={() => navigate('/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 min-h-[44px] pr-3 -mt-2 mb-0"><ArrowLeft size={14} /> Stock</button>
           <p className="surtitre num">{it.ref}{!isNew && ' · ' + STATUS_LABEL[it.status]}</p>
           <h1 className="titre-page mt-2">{isNew ? 'Nouvel article' : it.title || 'Sans titre'}</h1>
         </div>
@@ -201,9 +203,13 @@ export default function ItemEditor({ id }: { id: string }) {
             <ul className="mt-4 grid grid-cols-3 gap-2">
               {it.photos.map((p, idx) => (
                 <li key={p} className="relative">
-                  <Photo id={p} alt={`Photo ${idx + 1}`} className="aspect-square w-full rounded" />
+                  <button type="button" className="block w-full" onClick={() => setViewPhoto(idx)} aria-label={`Agrandir la photo ${idx + 1}`} data-testid={`photo-open-${idx}`}>
+                    <Photo id={p} alt={`Photo ${idx + 1}`} className="aspect-square w-full rounded" />
+                  </button>
                   <span className="absolute left-1 top-1 pastille bg-papier/90 text-encre">{idx === 0 ? 'Couverture' : labelIdx === idx ? 'Étiquette' : SLOTS[idx] || 'Photo'}</span>
-                  <div className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
+                  {/* iPhone : un seul bouton sur la vignette, les autres réglages sont dans la photo agrandie. */}
+                  <button className="sm:hidden absolute right-1 bottom-1 h-9 w-9 grid place-items-center rounded bg-papier/95 shadow text-terre" aria-label="Retirer la photo" onClick={() => dropPhoto(idx)}><Trash2 size={16} /></button>
+                  <div className="hidden sm:flex absolute inset-x-1 bottom-1 justify-between gap-1">
                     <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow" aria-label="Tourner à gauche" onClick={() => rotate(idx, -1)}><RotateCcw size={16} /></button>
                     <button className={`h-9 w-9 grid place-items-center rounded shadow ${labelIdx === idx ? 'bg-or text-white' : 'bg-papier/95'}`} aria-label="Photo d’étiquette" title="Photo d’étiquette" onClick={() => setLabelIdx(idx)}><Tag size={16} /></button>
                     {idx > 0 && <button className="h-9 w-9 grid place-items-center rounded bg-papier/95 shadow" aria-label="Mettre en couverture" onClick={() => makeMain(idx)}><Star size={16} /></button>}
@@ -220,6 +226,17 @@ export default function ItemEditor({ id }: { id: string }) {
                 </li>
               )}
             </ul>
+            {viewPhoto !== null && it.photos.length > 0 && (
+              <PhotoViewer photos={it.photos} start={viewPhoto} title={it.title || 'Photos'} onClose={() => setViewPhoto(null)}
+                caption={<p className="text-[13px] text-creme/70">La première photo sert de couverture.</p>}
+                actions={(k, setK) => <>
+                  <button className="btn-sm btn border border-creme/30 text-creme" onClick={() => rotate(k, -1)} aria-label="Tourner à gauche"><RotateCcw size={15} /></button>
+                  <button className="btn-sm btn border border-creme/30 text-creme" onClick={() => rotate(k, 1)} aria-label="Tourner à droite"><RotateCw size={15} /></button>
+                  <button className={`btn-sm btn border border-creme/30 ${labelIdx === k ? 'bg-or text-white' : 'text-creme'}`} onClick={() => setLabelIdx(k)}><Tag size={15} /> Étiquette</button>
+                  {k > 0 && <button className="btn-sm btn border border-creme/30 text-creme" onClick={() => { makeMain(k); setK(0); }}><Star size={15} /> Couverture</button>}
+                  <button className="btn-sm btn border border-terre/60 text-[#F0B38F]" onClick={() => { dropPhoto(k); if (it.photos.length <= 1) setViewPhoto(null); }}><Trash2 size={15} /> Retirer</button>
+                </>} />
+            )}
             <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => addPhotos(e.target.files)} data-testid="photo-input" aria-label="Ajouter des photos" />
           </section>
 
@@ -335,7 +352,7 @@ export default function ItemEditor({ id }: { id: string }) {
               <Field label="Code SKU" info="Généré automatiquement, unique pour chaque article.">
                 <div className="flex gap-1.5">
                   <input className="champ num bg-creme/60 text-[14px]" value={it.sku || ''} readOnly placeholder="Attribué à l'enregistrement" data-testid="item-sku" />
-                  {it.sku && <button type="button" className="btn-ligne btn-sm shrink-0 px-2.5" aria-label="Copier le code SKU" title="Copier" onClick={(e) => { e.preventDefault(); navigator.clipboard?.writeText(it.sku).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => toast('Copie impossible.', 'warn')); }}>{copied ? <Check size={15} /> : <Copy size={15} />}</button>}
+                  {it.sku && <button type="button" className="btn-ligne btn-sm shrink-0 px-2.5" aria-label="Copier le code SKU" title="Copier" onClick={async (e) => { e.preventDefault(); if (await copyText(it.sku)) { setCopied(true); toast('Code SKU copié.'); setTimeout(() => setCopied(false), 1500); } else toast('Copie impossible.', 'warn'); }}>{copied ? <Check size={15} /> : <Copy size={15} />}</button>}
                 </div>
               </Field>
               <Field label="Statut" className="col-span-2" info="Mis à jour automatiquement à l'enregistrement selon les plateformes.">

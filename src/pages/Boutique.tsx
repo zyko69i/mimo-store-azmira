@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { ShoppingBag, X, Minus, MessageCircle, Mail, MapPin, Search } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { eur, norm } from '../lib/domain';
 import { Photo, Modal } from '../components/ui';
+import { PhotoViewer } from '../components/PhotoViewer';
 
 type P = { id: string; ref: string; title: string; brand: string; category: string; size: string; condition: string; color: string; description: string; price: number; photos: string[] };
 type Shop = { name: string; city: string; tagline: string; whatsapp: string; email: string; handover: boolean; shipping: boolean };
@@ -22,6 +23,8 @@ export default function Boutique() {
   const [cart, setCart] = useState<string[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [photoIdx, setPhotoIdx] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const swipe = useRef({ x: 0 }).current;
 
   useEffect(() => {
     document.title = settings.shopName + ' — Vitrine';
@@ -54,8 +57,8 @@ export default function Boutique() {
         {local && remote === null && <p className="mt-4 text-[13px] text-gris">Vitrine enregistrée sur cet appareil (les données restent sur l'iPhone du vendeur).</p>}
       </section>
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6 flex flex-wrap items-center gap-2 pb-5">
-        <button className={`pastille !text-[13px] !px-3 !py-1.5 ${!cat ? 'bg-encre text-creme' : 'bg-encre/5'}`} onClick={() => setCat('')}>Tout ({products.length})</button>
-        {cats.map((c) => <button key={c} className={`pastille !text-[13px] !px-3 !py-1.5 ${cat === c ? 'bg-encre text-creme' : 'bg-encre/5'}`} onClick={() => setCat(c)}>{c}</button>)}
+        <button className={`pastille !text-[13px] !px-3 !py-1.5 min-h-[36px] ${!cat ? 'bg-encre text-creme' : 'bg-encre/5'}`} onClick={() => setCat('')}>Tout ({products.length})</button>
+        {cats.map((c) => <button key={c} className={`pastille !text-[13px] !px-3 !py-1.5 min-h-[36px] ${cat === c ? 'bg-encre text-creme' : 'bg-encre/5'}`} onClick={() => setCat(c)}>{c}</button>)}
         <label className="relative ml-auto w-full sm:w-64"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gris" /><input className="champ !pl-9" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher dans la vitrine" /></label>
       </div>
       <main className="mx-auto max-w-[1180px] px-4 sm:px-6 pb-24">
@@ -78,8 +81,13 @@ export default function Boutique() {
 
       <Modal open={!!open} onClose={() => setOpen(null)} title={open?.title || ''} wide footer={open && <button className="btn-encre" data-testid="add-cart" disabled={cart.includes(open.id)} onClick={() => { setCart((c) => [...c, open.id]); setOpen(null); setCartOpen(true); }}>{cart.includes(open.id) ? 'Déjà dans le panier' : `Ajouter au panier · ${eur(open.price)}`}</button>}>
         {open && <div className="grid sm:grid-cols-2 gap-5">
-          <div><Img src={open.photos[photoIdx]} local={local} alt={open.title} className="aspect-[4/5] w-full rounded" />
-            {open.photos.length > 1 && <div className="mt-2 flex gap-2">{open.photos.map((ph, i) => <button key={ph} onClick={() => setPhotoIdx(i)} aria-label={`Photo ${i + 1}`} className={`rounded overflow-hidden ring-2 ${i === photoIdx ? 'ring-encre' : 'ring-transparent'}`}><Img src={ph} local={local} alt={open.title} className="h-14 w-12" /></button>)}</div>}</div>
+          <div><button type="button" className="relative block w-full" onClick={() => setZoom(true)} aria-label="Agrandir la photo" data-testid="shop-photo-zoom"
+              onTouchStart={(e) => { swipe.x = e.touches[0].clientX; }}
+              onTouchEnd={(e) => { const d = e.changedTouches[0].clientX - swipe.x; const n = open.photos.length; if (n > 1 && Math.abs(d) > 50) { e.preventDefault(); setPhotoIdx((v) => (v + (d < 0 ? 1 : -1) + n) % n); } }}>
+              <Img src={open.photos[photoIdx]} local={local} alt={open.title} className="aspect-[4/5] w-full rounded" />
+              {open.photos.length > 1 && <span className="absolute bottom-2 right-2 rounded bg-encre/70 px-2 py-0.5 text-[12px] text-creme num">{photoIdx + 1} / {open.photos.length}</span>}
+            </button>
+            {open.photos.length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto">{open.photos.map((ph, i) => <button key={ph} onClick={() => setPhotoIdx(i)} aria-label={`Photo ${i + 1}`} className={`shrink-0 rounded overflow-hidden ring-2 ${i === photoIdx ? 'ring-encre' : 'ring-transparent'}`}><Img src={ph} local={local} alt={open.title} className="h-14 w-12" /></button>)}</div>}</div>
           <div className="space-y-3">
             <p className="font-display text-[34px] num">{eur(open.price)}</p>
             <dl className="grid grid-cols-[90px_1fr] gap-y-1.5 text-[14px]">{([['Marque', open.brand], ['Taille', open.size], ['État', open.condition], ['Couleur', open.color], ['Réf.', open.ref]] as [string, string][]).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-gris">{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -87,6 +95,7 @@ export default function Boutique() {
           </div>
         </div>}
       </Modal>
+      {open && zoom && <PhotoViewer photos={open.photos} start={photoIdx} title={open.title} onClose={() => setZoom(false)} render={(src, cls) => <Img src={src} local={local} alt={open.title} className={cls} />} />}
       <Modal open={cartOpen} onClose={() => setCartOpen(false)} title="Ton panier" footer={inCart.length > 0 && <>
         {wa && <a className="btn-encre" href={wa} target="_blank" rel="noreferrer" data-testid="order-wa"><MessageCircle size={16} /> Commander sur WhatsApp</a>}
         {mail && <a className="btn-ligne" href={mail} data-testid="order-mail"><Mail size={16} /> Par e-mail</a>}

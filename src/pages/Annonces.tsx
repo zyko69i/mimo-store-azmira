@@ -5,11 +5,13 @@ import { useStore, upsert } from '../lib/store';
 import { PLATFORMS, PlatformId, norm, eur, todayISO } from '../lib/domain';
 import { offlineListing, cleanListing, titleFor, api } from '../lib/listing';
 import { Photo, initials, copyText, useToast, Empty, PlatformDots } from '../components/ui';
+import { PhotoViewer } from '../components/PhotoViewer';
 
 const TEXT_PLATFORMS = PLATFORMS.filter((p) => p.id !== 'vitrine');
 
 export default function Annonces({ id }: { id?: string }) {
   const { items, settings } = useStore((s) => s);
+  const [zoom, setZoom] = useState(false);
   const [, navigate] = useLocation();
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -68,8 +70,9 @@ export default function Annonces({ id }: { id?: string }) {
         ) : (
           <section className="carte p-5 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Photo id={item.photos[0]} alt={item.title} className="h-16 w-16 rounded" fallback={initials(item)} />
-              <div className="flex-1 min-w-0"><p className="text-[12px] text-gris num">{item.ref}</p><h2 className="text-[18px] font-semibold truncate">{item.title}</h2><Link href={'/article/' + item.id} className="text-[13px] font-semibold text-or-fonce hover:underline">Modifier la fiche</Link></div>
+              <button type="button" className="shrink-0 rounded" onClick={() => item.photos.length && setZoom(true)} aria-label={`Voir les photos de ${item.title}`} data-testid="ad-photo-open"><Photo id={item.photos[0]} alt={item.title} className="h-16 w-16 rounded" fallback={initials(item)} /></button>
+              {zoom && <PhotoViewer photos={item.photos} title={item.title} onClose={() => setZoom(false)} />}
+              <div className="flex-1 min-w-0"><p className="text-[12px] text-gris num">{item.ref}</p><h2 className="text-[18px] font-semibold truncate">{item.title}</h2><Link href={'/article/' + item.id} className="inline-flex items-center min-h-[40px] text-[13px] font-semibold text-or-fonce hover:underline">Modifier la fiche</Link></div>
               <p className="font-display text-[30px] num">{eur(item.platforms[plat]?.price || item.price)}</p>
             </div>
             <div role="tablist" aria-label="Plateforme" className="flex flex-wrap gap-1 rounded-md bg-encre/5 p-1">

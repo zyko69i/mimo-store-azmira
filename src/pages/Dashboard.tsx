@@ -99,7 +99,7 @@ export default function Dashboard() {
 
       <div className="grid lg:grid-cols-2 gap-4">
         <section className="carte p-5">
-          <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold flex items-center gap-2"><Truck size={18} strokeWidth={1.7} /> Envois à préparer</h2><Link href="/ventes" className="text-[13px] font-semibold text-or-fonce flex items-center gap-1">Tout voir <ArrowRight size={14} /></Link></div>
+          <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold flex items-center gap-2"><Truck size={18} strokeWidth={1.7} /> Envois à préparer</h2><Link href="/ventes" className="text-[13px] font-semibold text-or-fonce flex items-center gap-1 min-h-[44px] px-2 -mr-2">Tout voir <ArrowRight size={14} /></Link></div>
           <ul className="mt-3 divide-y divide-trait">
             {toShip.slice(0, 4).map(({ x, dl }) => {
               const left = daysBetween(today, dl);
@@ -120,9 +120,10 @@ export default function Dashboard() {
           <ul className="mt-3 divide-y divide-trait">
             {stale.slice(0, 4).map(({ i, s }) => (
               <li key={i.id} className="py-3 flex items-center gap-3">
-                <Photo id={i.photos[0]} alt={i.title} fallback={initials(i)} className="h-12 w-12 rounded shrink-0" />
-                <button className="flex-1 min-w-0 text-left" onClick={() => navigate('/article/' + i.id)}>
-                  <p className="truncate font-medium">{i.title} {i.brand}</p><p className="text-[13px] text-gris num">{s!.days} jours en ligne · {i.views} vues · {i.favorites} favoris</p>
+                <button className="flex flex-1 min-w-0 items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}>
+                  <Photo id={i.photos[0]} alt={i.title} fallback={initials(i)} className="h-12 w-12 rounded shrink-0" />
+                  <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{i.title} {i.brand}</span><span className="block text-[13px] text-gris num">{s!.days} jours en ligne · {i.views} vues · {i.favorites} favoris</span></span>
                 </button>
                 <button className="btn-doux btn-sm num" data-testid={`markdown-${i.id}`} onClick={() => applyMarkdown(i.id, s!.suggested)}>{eur(i.price)} → {eur(s!.suggested)}</button>
               </li>

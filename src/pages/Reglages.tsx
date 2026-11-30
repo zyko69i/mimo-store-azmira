@@ -3,6 +3,7 @@ import { Download, Upload, RotateCcw, Trash2, Copy, KeyRound } from 'lucide-reac
 import { useStore, updateSettings, replaceAll, resetDemo, clearAll, State, exportBackup, importBackup, requestPersistentStorage } from '../lib/store';
 import { PLATFORMS, PlatformId, todayISO } from '../lib/domain';
 import { Field, useConfirm, useToast, download, copyText, NumInput } from '../components/ui';
+import { BackupPanel } from '../components/BackupStatus';
 
 function NumField({ label, value, onChange, step = 1, hint, suffix }: { label: string; value: number; onChange: (n: number) => void; step?: number; hint?: string; suffix?: string }) {
   return <Field label={label + (suffix ? ` (${suffix})` : '')} hint={hint}><NumInput value={value} onChange={onChange} blankZero={false} /></Field>;
@@ -99,8 +100,9 @@ export default function Reglages() {
       </section>
       <section className="carte p-5">
         <h2 className="text-[16px] font-semibold">Données</h2>
-        <p className="text-[13px] text-gris mt-1">{counts.i} articles et {counts.v} ventes enregistrés <strong>uniquement sur cet appareil</strong> (photos comprises). Rien n'est gardé sur le serveur : exporte régulièrement une sauvegarde (Fichiers / iCloud Drive).</p>
+        <p className="text-[13px] text-gris mt-1">{counts.i} articles et {counts.v} ventes enregistrés <strong>uniquement sur cet appareil</strong> (photos comprises). Rien n'est gardé sur le serveur : une sauvegarde complète part automatiquement sur Google Drive, et tu peux aussi exporter (Fichiers / iCloud Drive).</p>
         <p className="text-[13px] mt-1" data-testid="storage-info">{!storage ? 'Vérification du stockage…' : <>Stockage {storage.persisted ? <span className="text-sauge font-semibold">protégé</span> : <span className="text-or-fonce font-semibold">non garanti (ajoute l'app à l'écran d'accueil pour le protéger)</span>} · {mb(storage.usage)} utilisés{storage.quota ? ` sur ${mb(storage.quota)}` : ''}</>}</p>
+        <BackupPanel />
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn-encre" onClick={exportJson} data-testid="export"><Download size={16} /> Exporter (avec photos)</button>
           <button className="btn-ligne" onClick={() => file.current?.click()}><Upload size={16} /> Importer</button>

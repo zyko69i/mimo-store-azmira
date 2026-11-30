@@ -16,6 +16,8 @@ function resolveItemId(raw: string) {
 }
 import { startBordyOutbox } from './bordySend';
 import { pullBordyImports } from './bordyImport';
+import { maybeAutoBackup, refreshDriveState } from './autoBackup';
+let lastDriveCheck = 0;
 
 export type { LiveStatus, PlatformLive };
 export type StatusMap = Record<string, LiveRow>;
@@ -43,6 +45,11 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
       }
       if (entries.length && (await flushNow())) await api('/api/bordy/status/ack', { entries }).catch(() => undefined);
     } catch { /* hors-ligne : on garde le dernier état connu sur l'appareil */ }
+    // Sauvegarde automatique vers Google Drive (via Bordy) : se déclenche seule quand elle est due.
+    if (user.role === 'admin') {
+      void maybeAutoBackup().catch(() => false);
+      if (Date.now() - lastDriveCheck > 10 * 60 * 1000) { lastDriveCheck = Date.now(); void refreshDriveState(); }
+    }
   }, [user]);
 
   useEffect(() => {

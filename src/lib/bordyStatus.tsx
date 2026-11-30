@@ -5,14 +5,11 @@ import { createContext, useCallback, useContext, useEffect, type ReactNode } fro
 import { MarketplaceId, MARKETPLACE_IDS, LiveRow, PlatformLive, LiveStatus } from './domain';
 import { api } from './listing';
 import { useAuth } from './auth';
-import { useStore, mergeLive, flushNow, getState, storeReady } from './store';
+import { useStore, mergeLive, flushNow, getState, storeReady, reconcileLiveNow } from './store';
+import { findItemId } from './liveSync';
 
 function resolveItemId(raw: string) {
-  const items = getState().items;
-  if (items.some((i) => i.id === raw)) return raw;
-  const k = String(raw || '').trim().toLowerCase();
-  const hit = items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k || (i.externalKey || '').toLowerCase() === k);
-  return hit ? hit.id : raw;
+  return findItemId(getState().items, raw) || raw;
 }
 import { startBordyOutbox } from './bordySend';
 import { pullBordyImports } from './bordyImport';
@@ -38,11 +35,13 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
       for (const [id, row] of Object.entries(data.items || {})) {
         // Bordy peut désigner la fiche par son id, sa référence (MS-0001), son SKU ou son externalKey (vinted:123), sans tenir compte de la casse.
         const target = resolveItemId(id);
-        mergeLive(target, row);
-        // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard.
+        // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard (rien d'orphelin en local).
         if (!getState().items.some((i) => i.id === target)) continue;
+        mergeLive(target, row);
         for (const [platform, v] of Object.entries(row || {})) if (v?.updatedAt) entries.push({ id, platform, updatedAt: v.updatedAt });
       }
+      // Statuts déjà sur l'appareil mais rangés sous une autre clé (reçus avant l'import) : rattachés à leur fiche.
+      reconcileLiveNow();
       if (entries.length && (await flushNow())) await api('/api/bordy/status/ack', { entries }).catch(() => undefined);
     } catch { /* hors-ligne : on garde le dernier état connu sur l'appareil */ }
     // Sauvegarde automatique vers Google Drive (via Bordy) : se déclenche seule quand elle est due.

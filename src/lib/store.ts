@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { get as idbGet, set as idbSet, del as idbDel, createStore } from 'idb-keyval';
 import { Item, Sale, Client, Expense, Settings, DEFAULT_SETTINGS, withSku, LiveRow } from './domain';
+import { applyLiveToItem, reconcileLive } from './liveSync';
 
 export interface State { items: Item[]; sales: Sale[]; clients: Client[]; expenses: Expense[]; settings: Settings; seeded?: boolean; blankStart?: boolean;
   /** Statuts de mise en ligne par fiche, gardés sur l'appareil (le serveur ne sert que de boîte aux lettres). */
@@ -70,6 +71,9 @@ export async function initStore() {
     state = { ...state, items };
     await persist();
   }
+  // Statuts de mise en ligne : rattachés à la bonne fiche et recopiés dans la fiche (pages Annonces / Stock).
+  const fixed = reconcileLive(state.items, state.live);
+  if (fixed) { state = { ...state, items: fixed.items, live: fixed.live }; await persist(); }
   ready = true; emit(); resolveReady();
   void requestPersistentStorage();
 }
@@ -125,8 +129,15 @@ export const mergeLive = (id: string, row: LiveRow) =>
       if (old?.updatedAt && v.updatedAt && old.updatedAt > v.updatedAt) continue;
       next[p] = v;
     }
-    return { ...s, live: { ...(s.live || {}), [id]: next } };
+    const items = s.items.some((i) => i.id === id) ? s.items.map((i) => (i.id === id ? applyLiveToItem(i, next) : i)) : s.items;
+    return { ...s, items, live: { ...(s.live || {}), [id]: next } };
   });
+/** Rattache les statuts orphelins (clé vinted:123, MS-0001…) à leur fiche et met à jour les fiches. */
+export const reconcileLiveNow = () => {
+  const fixed = reconcileLive(state.items, state.live);
+  if (fixed) setState((s) => ({ ...s, items: fixed.items, live: fixed.live }));
+  return !!fixed;
+};
 export const flushNow = () => { clearTimeout(saveTimer); return persist(); };
 export async function replaceAll(next: State) { state = next; emit(); await persist(); }
 export async function resetDemo() { const { demoData } = await import('./demo'); state = { ...demoData(), seeded: true, blankStart: true, settings: { ...DEFAULT_SETTINGS, shopKey: state.settings.shopKey } }; emit(); await persist(); }

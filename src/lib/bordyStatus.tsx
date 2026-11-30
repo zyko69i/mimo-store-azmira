@@ -11,7 +11,7 @@ function resolveItemId(raw: string) {
   const items = getState().items;
   if (items.some((i) => i.id === raw)) return raw;
   const k = String(raw || '').trim().toLowerCase();
-  const hit = items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k);
+  const hit = items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k || (i.externalKey || '').toLowerCase() === k);
   return hit ? hit.id : raw;
 }
 import { startBordyOutbox } from './bordySend';
@@ -34,7 +34,7 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
       const data = await api<{ items?: StatusMap }>('/api/bordy/status');
       const entries: { id: string; platform: string; updatedAt: string }[] = [];
       for (const [id, row] of Object.entries(data.items || {})) {
-        // Bordy peut désigner la fiche par son id, sa référence (MS-0001) ou son SKU, sans tenir compte de la casse.
+        // Bordy peut désigner la fiche par son id, sa référence (MS-0001), son SKU ou son externalKey (vinted:123), sans tenir compte de la casse.
         const target = resolveItemId(id);
         mergeLive(target, row);
         // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard.

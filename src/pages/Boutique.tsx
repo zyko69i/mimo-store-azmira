@@ -62,7 +62,7 @@ export default function Boutique() {
         <label className="relative ml-auto w-full sm:w-64"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gris" /><input className="champ !pl-9" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher dans la vitrine" /></label>
       </div>
       <main className="mx-auto max-w-[1180px] px-4 sm:px-6 pb-24">
-        {remote === undefined ? <p className="text-gris">Chargement…</p> : !list.length ? <p className="py-16 text-center text-gris">Aucun article pour le moment.</p> : (
+        {remote === undefined ? <p className="text-gris">Chargement…</p> : !list.length ? <div className="py-16 text-center text-gris max-w-md mx-auto space-y-3"><p>Aucun article en vitrine pour le moment.</p>{local && <p className="text-[14px]">Ce n’est pas ton stock : seuls les articles que tu ajoutes à la vitrine apparaissent ici. Va dans <Link href="/vitrine" className="underline">Vitrine en ligne</Link> et appuie sur « Ajouter » à côté d’un article.</p>}</div> : (
           <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8">
             {list.map((p) => (
               <li key={p.id}>

@@ -46,9 +46,10 @@ export default function Stock() {
 
       <div className="flex flex-col gap-3">
         <Segmented label="Filtrer par statut" value={f} onChange={setF} options={[
-          { v: 'tous', l: 'Disponibles', n: count('tous') }, { v: 'en_ligne', l: 'En ligne', n: count('en_ligne') },
+          { v: 'tous', l: 'À vendre', n: count('tous') }, { v: 'en_ligne', l: 'En ligne', n: count('en_ligne') },
           { v: 'stock', l: 'Non publiés', n: count('stock') }, { v: 'brouillon', l: 'Brouillons', n: count('brouillon') }, { v: 'vendu', l: 'Vendus', n: count('vendu') },
         ]} />
+        {f === 'tous' && count('vendu') > 0 && <p className="text-[13px] text-gris">{count('vendu')} article{count('vendu') > 1 ? 's' : ''} déjà vendu{count('vendu') > 1 ? 's' : ''} {count('vendu') > 1 ? 'sont cachés' : 'est caché'} de cette liste : touche « Vendus » pour {count('vendu') > 1 ? 'les' : 'le'} voir.</p>}
         <div className="grid grid-cols-2 md:grid-cols-[1fr_170px_190px_170px_160px_auto] gap-2">
           <label className="relative col-span-2 md:col-span-1">
             <span className="sr-only">Rechercher</span>

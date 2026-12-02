@@ -120,7 +120,7 @@ const LIVE_STYLE: Record<string, string> = {
   error: 'bg-terre/15 text-terre',
 };
 const LIVE_LABEL: Record<string, string> = {
-  online: 'En ligne', pending: 'En attente', offline: 'Hors ligne', error: 'Erreur',
+  online: 'En ligne', pending: 'En attente', offline: 'Pas en ligne', error: 'Erreur',
 };
 
 export function PlatformLiveStatus({ item, compact = false }: { item: Item; compact?: boolean }) {
@@ -141,7 +141,7 @@ export function PlatformLiveStatus({ item, compact = false }: { item: Item; comp
         const checked = selected.includes(p.id);
         let status = entry?.status;
         if (!status) status = (sent && checked) ? 'pending' : 'offline';
-        const label = LIVE_LABEL[status] || 'Hors ligne';
+        const label = LIVE_LABEL[status] || 'Pas en ligne';
         const title = [p.label, label, entry?.message].filter(Boolean).join(' — ');
         const cls = `pastille ${LIVE_STYLE[status] || LIVE_STYLE.offline} ${checked ? '' : 'opacity-60'} ${compact ? '!text-[10px]' : ''}`;
         const inner = <><span className="inline-block h-1.5 w-1.5 rounded-sm" style={{ background: p.color }} />{p.short} · {label}</>;

@@ -25,7 +25,7 @@ export default function Vitrine() {
       const r = await fetch('/api/shop', { credentials: 'include' }); const isJson = (r.headers.get('content-type') || '').includes('json');
       const d = isJson ? await r.json().catch(() => ({})) : {};
       if (r.status === 503) setRemote({ configured: false, error: d.error });
-      else if (!r.ok || !isJson) setRemote({ configured: false, error: "Le serveur de la vitrine n'est pas joignable ici (fonctionne une fois déployé sur Vercel)." });
+      else if (!r.ok || !isJson) setRemote({ configured: false, error: "Le serveur de la vitrine n'est pas joignable pour le moment." });
       else setRemote({ configured: true, published: !!d.published, updatedAt: d.updatedAt, count: d.items?.length || 0 });
     } catch { setRemote({ configured: false, error: "Le serveur de la vitrine n'est pas joignable." }); }
   };
@@ -64,16 +64,16 @@ export default function Vitrine() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><p className="surtitre">Boutique en ligne</p><h1 className="titre-page mt-2">Ta vitrine MiMo</h1><p className="mt-2 text-gris max-w-2xl">Une page publique à partager (bio Instagram, statut WhatsApp, QR code en brocante). Les clients choisissent, puis t'envoient leur commande sur WhatsApp ou par e-mail.</p></div>
+        <div><p className="surtitre">Boutique en ligne</p><h1 className="titre-page mt-2">Ta vitrine MiMo</h1><p className="mt-2 text-gris max-w-2xl">Une page publique à partager (bio Instagram, statut WhatsApp, QR code en brocante). Les clients choisissent, puis t'envoient leur commande sur WhatsApp ou par e-mail. Ici, tu choisis seulement les articles à montrer : ton stock reste dans l’onglet Stock.</p></div>
         <div className="flex flex-wrap gap-2">
           <Link href="/boutique" className="btn-ligne" data-testid="see-shop"><ExternalLink size={16} /> Voir la vitrine</Link>
         </div>
       </div>
       <section className="carte p-5 space-y-2" data-testid="vitrine-local">
-        <h2 className="text-[16px] font-semibold">Vitrine sur cet appareil</h2>
+        <h2 className="text-[16px] font-semibold">Où est ma vitrine ?</h2>
         <div className="rounded-md bg-or-clair/50 p-3 text-[14px]">
-          <p className="font-semibold text-or-fonce">Publication en ligne désactivée</p>
-          <p className="mt-1 text-gris">Tes données sont stockées uniquement sur ton iPhone : rien n'est gardé sur le serveur, donc la vitrine n'est plus visible par les clients sur leur téléphone. Tu peux la montrer depuis ton iPhone (« Voir la vitrine »), et Bordy continue de publier sur Vinted, Leboncoin et Facebook.</p>
+          <p className="font-semibold text-or-fonce">La vitrine n’est visible que sur ton iPhone</p>
+          <p className="mt-1 text-gris">Tes articles sont gardés seulement sur ton téléphone, pas sur Internet : tes clients ne peuvent donc pas ouvrir la vitrine chez eux. Pour la montrer, appuie sur « Voir la vitrine ». Ça ne change rien pour Vinted, Leboncoin et Facebook : ils continuent d’être gérés normalement.</p>
         </div>
         {!settings.whatsapp && !settings.email && <p className="text-[13px] text-terre">Ajoute un numéro WhatsApp ou un e-mail dans <Link href="/reglages" className="underline">Réglages</Link> pour que le bouton « Commander » fonctionne.</p>}
       </section>

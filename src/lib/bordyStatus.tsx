@@ -13,6 +13,7 @@ function resolveItemId(raw: string) {
 }
 import { startBordyOutbox } from './bordySend';
 import { pullBordyImports } from './bordyImport';
+import { pullBordySales } from './bordySales';
 import { maybeAutoBackup, refreshDriveState } from './autoBackup';
 let lastDriveCheck = 0;
 
@@ -28,6 +29,8 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     // Articles déposés par Bordy : importés d'abord (admin uniquement), pour que leurs statuts s'y rattachent.
     if (user.role === 'admin') await pullBordyImports().catch(() => 0);
+    // Ventes et corrections de stock envoyées par Bordy (après l'import, pour retrouver les fiches).
+    if (user.role === 'admin') await pullBordySales().catch(() => 0);
     try {
       await storeReady;
       const data = await api<{ items?: StatusMap }>('/api/bordy/status');

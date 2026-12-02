@@ -13,6 +13,7 @@ export function applyLiveToItem(item: Item, row: LiveRow | undefined): Item {
   let marketplaces = Array.isArray(item.marketplaces) ? item.marketplaces : undefined;
   let changed = false;
   let anyOnline = false;
+  let wentOffline = false;
   for (const p of MARKETPLACE_IDS) {
     const st = row[p];
     if (!st) continue;
@@ -27,10 +28,13 @@ export function applyLiveToItem(item: Item, row: LiveRow | undefined): Item {
       if (marketplaces && !marketplaces.includes(p)) { marketplaces = MARKETPLACE_IDS.filter((m) => m === p || marketplaces!.includes(m)) as MarketplaceId[]; changed = true; }
     } else if (st.status === 'offline' && cur?.on) {
       platforms = { ...platforms, [p]: { ...cur, on: false } };
-      changed = true;
+      changed = true; wentOffline = true;
     }
   }
-  const status = anyOnline && (item.status === 'stock' || item.status === 'brouillon') ? 'en_ligne' : item.status;
+  // Plus aucune annonce en ligne (Bordy a tout passé « offline ») : l'article repasse « En stock ».
+  const stillOn = Object.values(platforms).some((l) => l?.on);
+  const status = anyOnline && (item.status === 'stock' || item.status === 'brouillon') ? 'en_ligne'
+    : (wentOffline && !anyOnline && !stillOn && item.status === 'en_ligne') ? 'stock' : item.status;
   if (status !== item.status) changed = true;
   if (!changed) return item;
   // updatedAt n'est pas touché : ce n'est pas une modification de l'utilisatrice (aucun renvoi à Bordy).

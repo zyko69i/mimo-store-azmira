@@ -9,6 +9,7 @@ import { GET as shopGet, POST as shopPost, DELETE as shopDelete } from './api/sh
 import { handleAuth, getSession } from './api/auth.js';
 import { POST_ITEMS as importPost, DELETE_ITEMS as importDelete, GET_ITEMS as importGet, GET_MAP as importMapGet, GET_PHOTO as importPhotoGet, POST_ACK as importAckPost } from './api/bordyImport.js';
 import { POST_PART as backupPartPost, POST_COMMIT as backupCommitPost, GET_STATE as backupStateGet, GET_LIST as backupListGet, GET_DOWNLOAD as backupDownloadGet, DELETE_BACKUP as backupDelete } from './api/bordyBackup.js';
+import { POST as salesPost, GET as salesGet, DELETE as salesDelete, POST_ACK as salesAckPost } from './api/bordySales.js';
 import { POST as bordyPost, POST_PHOTO as bordyPhotoPost, POST_ACK as bordyAckPost, GET_MEDIA as bordyMediaGet, GET_STATUS as bordyStatusGet, POST_STATUS as bordyStatusPost, DELETE_STATUS as bordyStatusDelete } from './api/bordy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,8 @@ const API = {
   '/api/bordy/items/ack': { POST: importAckPost },
   '/api/bordy/items/photo': { GET: importPhotoGet },
   '/api/bordy/items/map': { GET: importMapGet },
+  '/api/bordy/sales': { GET: salesGet, POST: salesPost, DELETE: salesDelete },
+  '/api/bordy/sales/ack': { POST: salesAckPost },
   '/api/bordy/backup': { GET: backupListGet, DELETE: backupDelete },
   '/api/bordy/backup/download': { GET: backupDownloadGet },
   '/api/bordy/backup/part': { POST: backupPartPost },
@@ -38,9 +41,9 @@ const API = {
 };
 
 // Routes réservées à l'admin connecté (l'import arrive sur l'appareil de l'admin).
-const ADMIN_ONLY = new Set(['GET /api/bordy/items', 'POST /api/bordy/items/ack', 'GET /api/bordy/items/photo', 'POST /api/bordy/backup/part', 'POST /api/bordy/backup/commit', 'GET /api/bordy/backup/state']);
+const ADMIN_ONLY = new Set(['POST /api/bordy/sales/ack', 'GET /api/bordy/items', 'POST /api/bordy/items/ack', 'GET /api/bordy/items/photo', 'POST /api/bordy/backup/part', 'POST /api/bordy/backup/commit', 'GET /api/bordy/backup/state']);
 // Routes appelées par Bordy avec le jeton Bearer (vérifié dans le handler).
-const BEARER_ROUTES = new Set(['POST /api/bordy/status', 'DELETE /api/bordy/status', 'POST /api/bordy/items', 'DELETE /api/bordy/items', 'GET /api/bordy/items/map', 'GET /api/bordy/backup', 'GET /api/bordy/backup/download', 'DELETE /api/bordy/backup']);
+const BEARER_ROUTES = new Set(['GET /api/bordy/sales', 'POST /api/bordy/sales', 'DELETE /api/bordy/sales', 'POST /api/bordy/status', 'DELETE /api/bordy/status', 'POST /api/bordy/items', 'DELETE /api/bordy/items', 'GET /api/bordy/items/map', 'GET /api/bordy/backup', 'GET /api/bordy/backup/download', 'DELETE /api/bordy/backup']);
 
 const MIME = {
   '.css': 'text/css; charset=utf-8',

@@ -56,6 +56,8 @@ export interface Sale {
   id: string; itemId: string; itemTitle: string; itemRef: string; date: string; platform: PlatformId | 'main_propre';
   price: number; buyPrice: number; shippingCost: number; fees: number; clientId: string; status: SaleStatus;
   handover: boolean; tracking: string; note: string;
+  /** Clé de la vente envoyée par Bordy (ex. sale:leboncoin:380434075) : évite les doublons. */
+  bordyKey?: string;
 }
 export interface Client { id: string; name: string; contact: string; city: string; platform: string; notes: string; createdAt: string }
 export interface Expense { id: string; date: string; label: string; category: string; amount: number }

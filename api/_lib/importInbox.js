@@ -113,3 +113,8 @@ export async function cleanupImports() {
     } while (cursor);
   } catch (e) { console.warn('[import] nettoyage impossible:', e?.message || e); }
 }
+
+// Ventes et corrections de stock déposées par Bordy (même mécanisme : boîte aux lettres privée).
+const SALES = ROOT + 'sales.json';
+export const readSalesBox = () => readJsonBlob(SALES, 'entries');
+export const writeSalesBox = (d) => writeJsonBlob(SALES, d);

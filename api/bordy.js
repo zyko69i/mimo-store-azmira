@@ -6,7 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 import { getAllStatuses, setPlatformStatus, deleteStatus, ackStatuses, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
 
-const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/15940a91-263a-5299-89ff-1d3188353bc1').trim();
+const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/e6b83812-0d55-5b46-ae7a-10f902d71082').trim();
 const secret = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim();
 const configuredBlob = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 
@@ -74,7 +74,9 @@ async function postOnce(rawBody, key) {
   try {
     return await fetch(WEBHOOK, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Mimo-Signature': `t=${t},v1=${v1}` },
+      // Même signature (t=<secondes>,v1=<HMAC-SHA256 de "t.corps">) sous les deux noms d'en-tête :
+      // X-Azmira-Signature est celui que vérifie la routine de publication.
+      headers: { 'Content-Type': 'application/json', 'X-Mimo-Signature': `t=${t},v1=${v1}`, 'X-Azmira-Signature': `t=${t},v1=${v1}` },
       body: rawBody,
       signal: ctl.signal,
     });
@@ -153,6 +155,12 @@ export async function POST(request) {
     logId = id;
     const title = clean(body.title, 120);
     if (event !== 'test' && (!id || !title)) return json(400, { error: 'Fiche incomplète (id et titre requis).' });
+
+    // Aucune plateforme cochée : rien à publier, on ne réveille pas la routine (la fiche est renvoyée dès qu'un site est coché).
+    if (event !== 'test' && normalizePlatforms(body.platforms).length === 0) {
+      console.log(`[bordy] ${event} id=${id} ignorée (aucune plateforme cochée)`);
+      return json(200, { ok: true, received: false, skipped: 'aucune-plateforme', photos: [] });
+    }
 
     const incoming = Array.isArray(body.photos) ? body.photos.slice(0, 6) : [];
     const photos = [];

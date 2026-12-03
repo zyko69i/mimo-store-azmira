@@ -3,7 +3,7 @@ import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag, Check } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices } from '../lib/domain';
 import { api } from '../lib/listing';
 import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip, NumInput, copyText } from '../components/ui';
 import { sendToBordy } from '../lib/bordySend';
@@ -137,7 +137,11 @@ export default function ItemEditor({ id }: { id: string }) {
     if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return false; }
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
-    if (!prev || prev.price !== it.price) history = [...history, { date: todayISO(), price: it.price }];
+    let platforms = it.platforms;
+    if (!prev || prev.price !== it.price) {
+      history = [...history, { date: todayISO(), price: it.price }];
+      platforms = syncPlatformPrices(platforms, it.price, prev?.price);
+    }
     const marketplaces = selectedMarketplaces(it);
     const anyOn = PLATFORMS.some((p) => it.platforms[p.id]?.on);
     let status: ItemStatus = it.status;
@@ -145,7 +149,7 @@ export default function ItemEditor({ id }: { id: string }) {
     // photos supprimées : nettoyage
     prev?.photos.filter((p) => !it.photos.includes(p)).forEach((p) => deletePhoto(p));
     const weight = it.weight || typicalWeight(it.category, it.title);
-    const row = withSku({ ...it, weight, marketplaces, status, priceHistory: history, title: it.title.trim(), bordy: prev?.bordy ?? it.bordy, updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
+    const row = withSku({ ...it, weight, marketplaces, platforms, status, priceHistory: history, title: it.title.trim(), bordy: prev?.bordy ?? it.bordy, updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
     upsert('items', row); setDirty(false);
     if (row.location && !locationOptions([], settings).includes(row.location)) updateSettings({ locations: [...(settings.locations || []), row.location] });
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);

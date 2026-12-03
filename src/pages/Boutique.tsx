@@ -33,7 +33,7 @@ export default function Boutique() {
   }, []);
   const local = remote === null;
   const shop: Shop = remote?.shop || { name: settings.shopName, city: settings.city, tagline: settings.tagline, whatsapp: settings.whatsapp, email: settings.email, handover: settings.handover, shipping: settings.shipping };
-  const products: P[] = useMemo(() => remote ? remote.items : items.filter((i) => i.status !== 'vendu' && i.platforms.vitrine?.on).map((i) => ({ ...i, description: i.description || i.details, price: i.platforms.vitrine?.price || i.price })), [remote, items]);
+  const products: P[] = useMemo(() => remote ? remote.items : items.filter((i) => i.status !== 'vendu' && i.platforms.vitrine?.on).map((i) => ({ ...i, description: i.description || i.details, price: i.price })), [remote, items]);
   const cats = [...new Set(products.map((p) => p.category).filter(Boolean))];
   const list = products.filter((p) => (!cat || p.category === cat) && (!q || norm([p.title, p.brand, p.size, p.color].join(' ')).includes(norm(q))));
   const inCart = products.filter((p) => cart.includes(p.id));

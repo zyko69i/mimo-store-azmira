@@ -140,6 +140,19 @@ export const saleNet = (x: Sale) => x.price - x.fees - x.shippingCost;
 export const saleProfit = (x: Sale) => saleNet(x) - x.buyPrice;
 export const itemMargin = (i: Item) => i.price - i.buyPrice;
 export const itemMarginPct = (i: Item) => (i.price > 0 ? ((i.price - i.buyPrice) / i.price) * 100 : 0);
+
+/** Si le prix affiché change, recale le prix mémorisé sur chaque plateforme
+ *  quand il était encore égal à l'ancien (ou absent). Aucune interface ne permet
+ *  un prix vitrine différent : sans ça, la vitrine peut afficher un ancien tarif. */
+export function syncPlatformPrices(platforms: Item['platforms'], newPrice: number, oldPrice?: number): Item['platforms'] {
+  const next = { ...platforms };
+  (Object.keys(next) as PlatformId[]).forEach((id) => {
+    const p = next[id];
+    if (!p) return;
+    if (p.price == null || oldPrice === undefined || p.price === oldPrice) next[id] = { ...p, price: newPrice };
+  });
+  return next;
+}
 export const listedPlatforms = (i: Item) => PLATFORMS.filter((p) => i.platforms?.[p.id]?.on).map((p) => p.id);
 export function onlineSince(i: Item) {
   const dates = listedPlatforms(i).map((p) => i.platforms[p]?.since).filter(Boolean) as string[];

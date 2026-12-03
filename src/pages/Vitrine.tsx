@@ -52,7 +52,7 @@ export default function Vitrine() {
           const data = await photoForUpload(p); if (!data) continue;
           const id = publicPhotoId(p); await post({ key: settings.shopKey, photo: { id, data } }); ids.push(id);
         }
-        out.push({ id: it.id, ref: it.ref, title: it.title, brand: it.brand, category: it.category, size: it.size, condition: it.condition, color: it.color, description: it.description || it.details, price: it.platforms.vitrine?.price || it.price, photos: ids });
+        out.push({ id: it.id, ref: it.ref, title: it.title, brand: it.brand, category: it.category, size: it.size, condition: it.condition, color: it.color, description: it.description || it.details, price: it.price, photos: ids });
       }
       setBusy('Catalogue…');
       const d = await post({ key: settings.shopKey, shop: { name: settings.shopName, city: settings.city, tagline: settings.tagline, whatsapp: settings.whatsapp, email: settings.email, handover: settings.handover, shipping: settings.shipping }, items: out });
@@ -85,7 +85,7 @@ export default function Vitrine() {
               <li key={i.id} className="carte overflow-hidden">
                 <button type="button" className="block w-full text-left" onClick={() => setView(i.id)} aria-label={`Voir ${i.title}`} data-testid={`vit-open-${i.id}`}>
                   <Photo id={i.photos[0]} alt={i.title} className="aspect-[4/5] w-full" fallback={initials(i)} />
-                  <div className="px-3 pt-3"><p className="text-[14px] font-medium truncate">{i.title}</p><p className="text-[13px] num">{eur(i.platforms.vitrine?.price || i.price)}{i.photos.length > 1 ? <span className="text-gris"> · {i.photos.length} photos</span> : null}</p></div>
+                  <div className="px-3 pt-3"><p className="text-[14px] font-medium truncate">{i.title}</p><p className="text-[13px] num">{eur(i.price)}{i.photos.length > 1 ? <span className="text-gris"> · {i.photos.length} photos</span> : null}</p></div>
                 </button>
                 <div className="px-3 pb-3">
                   <button className="mt-2 btn-ligne btn-sm w-full" onClick={() => toggle(i.id, false)}><EyeOff size={14} /> Retirer</button></div>
@@ -112,7 +112,7 @@ export default function Vitrine() {
       )}
       {viewed && (
         <PhotoViewer photos={viewed.photos} title={viewed.title} onClose={() => setView(null)}
-          caption={<p className="text-[14px] text-creme/80"><span className="num font-semibold text-creme">{eur(viewed.platforms.vitrine?.price || viewed.price)}</span>{[viewed.ref, viewed.size && 'T. ' + viewed.size, viewed.condition].filter(Boolean).map((x) => ' · ' + x).join('')}</p>}
+          caption={<p className="text-[14px] text-creme/80"><span className="num font-semibold text-creme">{eur(viewed.price)}</span>{[viewed.ref, viewed.size && 'T. ' + viewed.size, viewed.condition].filter(Boolean).map((x) => ' · ' + x).join('')}</p>}
           actions={<>
             <button className="btn-doux btn-sm" onClick={() => { setView(null); nav('/article/' + viewed.id); }} data-testid="viewer-edit"><PenLine size={14} /> Ouvrir la fiche</button>
             {viewed.platforms.vitrine?.on

@@ -47,13 +47,24 @@ export default function Dashboard() {
     return dates.length ? new Date(dates[0] + 'T00:00:00') : new Date();
   }, [range, items, sales]);
 
+  // Pré-calcul léger pour éviter de re-filtrer trop souvent
+  const salesByDay = useMemo(() => {
+    const map = new Map<string, typeof sales>();
+    for (const s of sales) {
+      const k = s.date.slice(0, 10);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(s);
+    }
+    return map;
+  }, [sales]);
+
   const daily = useMemo(() => {
     const out: { jour: string; CA: number; ventes: number; profit: number; stock: number; valeur: number }[] = [];
     const start = new Date(startDate);
     const end = new Date();
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       const key = dayKey(d);
-      const daySales = sales.filter((s) => s.date.slice(0, 10) === key);
+      const daySales = salesByDay.get(key) || [];
       const inStock = items.filter((it) => {
         if (it.createdAt.slice(0, 10) > key) return false;
         const sold = sales.find((s) => s.itemId === it.id);
@@ -69,7 +80,7 @@ export default function Dashboard() {
       });
     }
     return out;
-  }, [startDate, items, sales]);
+  }, [startDate, items, sales, salesByDay]);
 
   const interval = range === 'all' && daily.length > 60 ? Math.floor(daily.length / 20) : range === '30' ? 4 : 1;
 
@@ -132,7 +143,7 @@ export default function Dashboard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stats-mimo-${today}.csv`;
+    a.download = `stats-azmiri-${today}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast('Export CSV téléchargé.');

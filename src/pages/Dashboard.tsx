@@ -1,5 +1,6 @@
+import { useState, useMemo } from 'react';
 import { Link, useLocation } from 'wouter';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, PieChart, Pie, Cell, Legend } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
 import { ArrowRight, TrendingDown, Truck, Upload, AlertTriangle, TrendingUp } from 'lucide-react';
 import { useStore, upsert } from '../lib/store';
 import { eur, eur2, todayISO, daysBetween, saleProfit, shipDeadline, staleInfo, platformLabel, PLATFORMS, fdate, listedPlatforms, CATEGORY_GROUPS } from '../lib/domain';
@@ -18,6 +19,8 @@ export default function Dashboard() {
   const prevD = new Date(); prevD.setDate(1); prevD.setMonth(prevD.getMonth() - 1);
   const prevM = prevD.toISOString().slice(0, 7);
 
+  const [range, setRange] = useState<'7' | '30' | 'all'>('30');
+
   const caM = sales.filter((x) => monthKey(x.date) === thisM).reduce((a, x) => a + x.price, 0);
   const caP = sales.filter((x) => monthKey(x.date) === prevM).reduce((a, x) => a + x.price, 0);
   const profitM = sales.filter((x) => monthKey(x.date) === thisM).reduce((a, x) => a + saleProfit(x), 0)
@@ -34,44 +37,50 @@ export default function Dashboard() {
     return { mois: monthName(m), CA: Math.round(ss.reduce((a, x) => a + x.price, 0)), Bénéfice: Math.round(ss.reduce((a, x) => a + saleProfit(x), 0)) };
   });
 
-  // 30 derniers jours - ventes
-  const days30: { jour: string; CA: number; ventes: number }[] = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = dayKey(d);
-    const daySales = sales.filter((s) => s.date.slice(0, 10) === key);
-    days30.push({
-      jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
-      CA: Math.round(daySales.reduce((a, x) => a + x.price, 0)),
-      ventes: daySales.length,
-    });
-  }
+  // Dates de début selon le filtre
+  const startDate = useMemo(() => {
+    if (range === '7') { const d = new Date(); d.setDate(d.getDate() - 6); return d; }
+    if (range === '30') { const d = new Date(); d.setDate(d.getDate() - 29); return d; }
+    // à vie : plus ancienne date d'article ou de vente
+    const dates = [
+      ...items.map(i => i.createdAt.slice(0, 10)),
+      ...sales.map(s => s.date.slice(0, 10)),
+    ].filter(Boolean).sort();
+    return dates.length ? new Date(dates[0] + 'T00:00:00') : new Date();
+  }, [range, items, sales]);
 
-  // Approximation évolution stock (nombre d'articles en stock à la fin de chaque jour)
-  const stockEvo: { jour: string; stock: number; valeur: number }[] = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = dayKey(d);
-    const inStock = items.filter((it) => {
-      const created = it.createdAt.slice(0, 10);
-      if (created > key) return false;
-      const sold = sales.find((s) => s.itemId === it.id);
-      return !sold || sold.date.slice(0, 10) > key;
-    });
-    stockEvo.push({
-      jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
-      stock: inStock.length,
-      valeur: Math.round(inStock.reduce((a, it) => a + it.price, 0)),
-    });
-  }
+  // Série quotidienne dynamique
+  const daily = useMemo(() => {
+    const out: { jour: string; CA: number; ventes: number; stock: number; valeur: number }[] = [];
+    const start = new Date(startDate);
+    const end = new Date();
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const key = dayKey(d);
+      const daySales = sales.filter((s) => s.date.slice(0, 10) === key);
+      const inStock = items.filter((it) => {
+        if (it.createdAt.slice(0, 10) > key) return false;
+        const sold = sales.find((s) => s.itemId === it.id);
+        return !sold || sold.date.slice(0, 10) > key;
+      });
+      out.push({
+        jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
+        CA: Math.round(daySales.reduce((a, x) => a + x.price, 0)),
+        ventes: daySales.length,
+        stock: inStock.length,
+        valeur: Math.round(inStock.reduce((a, it) => a + it.price, 0)),
+      });
+    }
+    return out;
+  }, [startDate, items, sales]);
 
-  // Camembert catégories (groupes)
+  const interval = range === 'all' && daily.length > 60 ? Math.floor(daily.length / 20) : range === '30' ? 4 : 1;
+
+  // Camemberts (inchangés)
   const catData = CATEGORY_GROUPS.map((g) => {
     const count = live.filter((i) => g.items.includes(i.category)).length;
     return { name: g.group === 'Mode' ? 'Vêtements' : g.group === 'Auto & moto' ? 'Véhicules' : g.group, value: count };
   }).filter((d) => d.value > 0);
 
-  // Camembert Mode : Bébé / Enfant / Adulte
   const modeLive = live.filter((i) => CATEGORY_GROUPS.find(g => g.group === 'Mode')?.items.includes(i.category));
   const ageData = [
     { name: 'Bébé', value: modeLive.filter(i => i.category === 'Bébé' || i.category === 'Puériculture').length },
@@ -114,16 +123,25 @@ export default function Dashboard() {
         <Stat label="À envoyer" value={toShip.length} sub={late.length ? `${late.length} en retard` : toShip[0] ? `Prochain avant le ${fdate(toShip[0].dl)}` : 'Rien en attente'} tone={late.length ? 'bad' : toShip.length ? 'warn' : 'ok'} />
       </section>
 
-      {/* Graphiques linéaires 30 jours */}
+      {/* Filtres période */}
+      <div className="flex gap-2">
+        {(['7', '30', 'all'] as const).map((r) => (
+          <button key={r} className={`btn-ligne btn-sm ${range === r ? '!bg-encre !text-creme' : ''}`} onClick={() => setRange(r)}>
+            {r === '7' ? '7 jours' : r === '30' ? '30 jours' : 'À vie'}
+          </button>
+        ))}
+      </div>
+
+      {/* Graphiques linéaires dynamiques */}
       <div className="grid lg:grid-cols-2 gap-4">
         <section className="carte p-5">
-          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Ventes sur 30 jours</h2></div>
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Ventes {range === 'all' ? 'depuis le début' : range + ' jours'}</h2></div>
           <p className="text-[13px] text-gris mb-3">Chiffre d'affaires et nombre de ventes par jour</p>
           <div className="h-[220px] -ml-2">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={days30}>
+              <LineChart data={daily}>
                 <CartesianGrid stroke="rgba(27,26,23,.06)" vertical={false} />
-                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={4} />
+                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={interval} />
                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#6B655C' }} width={40} tickFormatter={(v) => v + '€'} />
                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#6B655C' }} width={30} />
                 <Tooltip formatter={(v: any, n: string) => n === 'CA' ? eur(+v) : v} contentStyle={{ borderRadius: 6, fontSize: 13 }} />
@@ -135,13 +153,13 @@ export default function Dashboard() {
         </section>
 
         <section className="carte p-5">
-          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Évolution du stock (30 j)</h2></div>
-          <p className="text-[13px] text-gris mb-3">Nombre d'articles et valeur approximative</p>
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Évolution du stock {range === 'all' ? 'depuis le début' : range + ' jours'}</h2></div>
+          <p className="text-[13px] text-gris mb-3">Nombre d'articles (les ventes font baisser le stock)</p>
           <div className="h-[220px] -ml-2">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={stockEvo}>
+              <LineChart data={daily}>
                 <CartesianGrid stroke="rgba(27,26,23,.06)" vertical={false} />
-                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={4} />
+                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={interval} />
                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#6B655C' }} width={36} />
                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#6B655C' }} width={50} tickFormatter={(v) => (v/1000).toFixed(0) + 'k'} />
                 <Tooltip formatter={(v: any, n: string) => n === 'valeur' ? eur(+v) : v} contentStyle={{ borderRadius: 6, fontSize: 13 }} />

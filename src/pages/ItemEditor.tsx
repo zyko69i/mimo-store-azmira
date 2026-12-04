@@ -39,6 +39,15 @@ export default function ItemEditor({ id }: { id: string }) {
   const hint = offlinePriceHint(it, settings);
   const margin = it.price - it.buyPrice; const marginPct = it.price ? (margin / it.price) * 100 : 0;
 
+  const loadImages = async () => {
+    const urls: string[] = [];
+    for (const pid of it.photos.slice(0, 4)) {
+      const u = await loadPhoto(pid);
+      if (u && u.startsWith('data:image')) urls.push(u);
+    }
+    return urls;
+  };
+
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy('photo');
@@ -80,12 +89,36 @@ export default function ItemEditor({ id }: { id: string }) {
     const items = getState().items; const copy: Item = { ...structuredClone(it), id: uid(), ref: nextRef(items), photos: [], status: 'stock', platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     upsert('items', copy); toast(`Copie créée : ${copy.ref} (sans photos).`); navigate('/article/' + copy.id);
   };
+
   const estimate = async () => {
     setBusy('price'); setEst(null);
-    try { setEst(await api('/api/ai?action=price', { item: it })); }
-    catch (e: any) { if (hint) setEst({ ...hint, reason: `${settings.assistantName} n'est pas connectée : repère calculé sur l'appareil (prix d'achat × état, marge minimale de ${settings.minMarginPct} % respectée).` }); else toast(e.message, 'warn'); }
+    try {
+      const images = await loadImages();
+      setEst(await api('/api/ai?action=price', { item: it, images }));
+    } catch (e: any) { if (hint) setEst({ ...hint, reason: `${settings.assistantName} n'est pas connectée : repère calculé sur l'appareil (prix d'achat × état, marge minimale de ${settings.minMarginPct} % respectée).` }); else toast(e.message, 'warn'); }
     setBusy('');
   };
+
+  const analyzePhotos = async () => {
+    if (!it.photos.length) { toast('Ajoute au moins une photo claire.', 'warn'); return; }
+    setBusy('analyze');
+    try {
+      const images = await loadImages();
+      const res = await api('/api/ai?action=analyze', { item: it, images });
+      const filled: string[] = [];
+      const fields: (keyof Item)[] = ['title', 'brand', 'category', 'size', 'condition', 'color', 'material', 'gender', 'details'];
+      for (const k of fields) {
+        const v = (res as any)[k];
+        if (v && String(v).trim() && !it[k]) {
+          set(k, String(v).trim() as any);
+          filled.push(k);
+        }
+      }
+      toast(filled.length ? `Mira a rempli ${filled.length} champ(s) à partir des photos.` : 'Mira n\'a rien trouvé de certain sur les photos. Remplis manuellement.');
+    } catch (e: any) { toast(e.message || 'Analyse impossible', 'warn'); }
+    setBusy('');
+  };
+
   const showQr = async () => setQr(await QRCode.toDataURL(`${it.ref} | ${it.title} | ${it.size || ''} | ${eur(it.price)}`, { margin: 1, width: 360, color: { dark: '#1B1A17', light: '#FFFFFF' } }));
 
   return (
@@ -110,8 +143,16 @@ export default function ItemEditor({ id }: { id: string }) {
       <div className="grid lg:grid-cols-[1.1fr_1fr] gap-4 items-start">
         <div className="space-y-4">
           <section className="carte p-5">
-            <div className="flex items-center justify-between"><h2 className="text-[16px] font-semibold">Photos</h2><span className="text-[13px] text-gris num">{it.photos.length} / 6</span></div>
-            <p className="text-[13px] text-gris mt-1">Photos gardées telles quelles (orientation corrigée). La première sert de couverture.</p>
+            <div className="flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold">Photos</h2>
+              <span className="text-[13px] text-gris num">{it.photos.length} / 6</span>
+            </div>
+            <p className="text-[13px] text-gris mt-1">Photos claires = meilleure analyse. La première sert de couverture.</p>
+            {it.photos.length > 0 && (
+              <button className="btn-doux btn-sm mt-2" onClick={analyzePhotos} disabled={busy === 'analyze'}>
+                <Sparkles size={15} /> {busy === 'analyze' ? 'Analyse…' : 'Analyser les photos avec Mira'}
+              </button>
+            )}
             <ul className="mt-4 grid grid-cols-3 gap-2">
               {it.photos.map((p, idx) => (
                 <li key={p} className="relative">

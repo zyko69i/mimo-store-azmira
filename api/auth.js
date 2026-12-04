@@ -2,7 +2,7 @@
 // cookie de session httpOnly signé). Utilisé uniquement via server.js.
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { put, get } from '@vercel/blob';
+import { put, get, blobConfigured } from './_lib/blob.js';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 
 const scryptAsync = promisify(scrypt);
@@ -15,7 +15,7 @@ const ACCESS = 'private';
 
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const normEmail = (e) => String(e || '').trim().toLowerCase();
-const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configured = () => blobConfigured();
 const sessionSecret = () => (process.env.MIMO_SESSION_SECRET || '').trim();
 const setupToken = () => (process.env.MIMO_SETUP_TOKEN || '').trim();
 const adminEmail = () => normEmail((process.env.ADMIN_EMAIL || '').trim());
@@ -137,9 +137,15 @@ export async function getSession(request) {
   const parsed = parseSessionToken(readCookie(request));
   if (!parsed) return null;
   const store = await readStore();
+  // Accès « cet appareil » : valable uniquement tant qu'aucun administrateur n'existe
+  // (ex. stockage d'authentification suspendu). Dès qu'un admin est créé, il est refusé.
+  if (parsed.sub === DEVICE_SUB) return hasAdmin(store) ? null : { ...DEVICE_USER };
   const user = store.users.find((u) => u.id === parsed.sub && !u.disabledAt);
   return user ? publicUser(user) : null;
 }
+
+const DEVICE_SUB = 'device-local';
+const DEVICE_USER = { id: DEVICE_SUB, email: 'cet appareil', role: 'admin', device: true };
 
 function sessionResponse(status, body, request, user) {
   const headers = {};
@@ -159,6 +165,19 @@ export async function handleAuth(request) {
       return json(200, { needsSetup: !hasAdmin(store), emailLocked: !!adminEmail() });
     } catch (e) {
       return json(e.status || 500, { error: e.message || 'Statut indisponible.', needsSetup: true });
+    }
+  }
+
+  // POST /api/auth/device : ouvre la boutique sans mot de passe tant qu'aucun admin n'existe.
+  if (method === 'POST' && action === 'device') {
+    if (rateLimited(request, 20)) return json(429, { error: 'Trop de tentatives, patientez une minute.' });
+    if (!sessionSecret()) return json(503, { error: 'La session n’est pas configurée (MIMO_SESSION_SECRET).' });
+    try {
+      const store = await readStore();
+      if (hasAdmin(store)) return json(409, { error: 'Un administrateur existe déjà. Connectez-vous.' });
+      return sessionResponse(200, { user: { ...DEVICE_USER } }, request, { id: DEVICE_SUB });
+    } catch (e) {
+      return json(e.status || 500, { error: e.message || 'Accès impossible.' });
     }
   }
 

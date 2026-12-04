@@ -1,6 +1,6 @@
 // Boîte aux lettres des statuts de mise en ligne : Bordy y dépose, l'app récupère puis confirme
 // (POST /api/bordy/status/ack) et l'entrée est effacée. Rien n'y reste une fois lu par l'appareil.
-import { put, get } from '@vercel/blob';
+import { put, get, blobConfigured } from './blob.js';
 
 const ROOT = 'mimo-sync/';
 const FILE = 'status.json';
@@ -8,7 +8,7 @@ const ACCESS = 'private';
 const PLATFORMS = ['vinted', 'leboncoin', 'facebook'];
 const STATUSES = ['online', 'offline', 'pending', 'error'];
 
-const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configured = () => blobConfigured();
 
 let cache = { at: 0, store: null };
 let writeQueue = Promise.resolve();

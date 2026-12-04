@@ -3,12 +3,12 @@
 // GET  /api/shop?photo=ID   → photo d'un article publié
 // POST /api/shop            → publication (clé de boutique obligatoire, générée sur l'appareil du vendeur)
 import { createHash } from 'node:crypto';
-import { put, get, list, del } from '@vercel/blob';
+import { put, get, list, del, blobConfigured } from './_lib/blob.js';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 
 const ACCESS = process.env.MIMO_BLOB_ACCESS === 'public' ? 'public' : 'private';
 const ROOT = 'mimo-shop/';
-const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configured = () => blobConfigured();
 const sha = (s) => createHash('sha256').update('mimo-shop-v1:' + s).digest('hex');
 
 async function readText(path) {

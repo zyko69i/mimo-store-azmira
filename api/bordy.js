@@ -1,14 +1,14 @@
 // Envoi d'une copie de fiche à Bordy (webhook signé). Photos : déposées dans le Blob PRIVÉ et
 // servies à Bordy par un lien signé et temporaire (7 jours), puis effacées.
 import { createHmac, randomBytes } from 'node:crypto';
-import { put, get, list, del } from '@vercel/blob';
+import { put, get, list, del, blobConfigured } from './_lib/blob.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 import { getAllStatuses, setPlatformStatus, deleteStatus, ackStatuses, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
 
 const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/e6b83812-0d55-5b46-ae7a-10f902d71082').trim();
 const secret = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim();
-const configuredBlob = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configuredBlob = () => blobConfigured();
 
 function asJpegBuffer(data) {
   const s = String(data || '');

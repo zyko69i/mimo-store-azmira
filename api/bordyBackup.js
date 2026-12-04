@@ -8,7 +8,8 @@
 //  GET    /api/bordy/backup/download (Bearer)        : ?id=… → le fichier JSON complet
 //  DELETE /api/bordy/backup          (Bearer)        : ?id=… → effacée du serveur (après envoi sur Drive)
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { put, get, del, list } from '@vercel/blob';
+import { put, get, del, list } from './_lib/blob.js';
+import { blobConfigured } from './_lib/blob.js';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
 import { locked } from './_lib/importInbox.js';
 
@@ -21,7 +22,7 @@ const MAX_PART = 4_200_000;
 const MAX_PARTS = 40;
 const ID_RE = /^[a-z0-9-]{8,60}$/;
 
-const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configured = () => blobConfigured();
 const unavailable = () => json(503, { error: 'Stockage indisponible (Vercel Blob).' });
 
 function safeEqual(a, b) {

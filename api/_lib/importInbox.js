@@ -2,7 +2,7 @@
 // Leboncoin, Facebook…) ; l'app de l'admin les récupère, les enregistre sur l'appareil, confirme,
 // puis le serveur efface fiche + photos. Seule une petite table externalKey → id MiMo est gardée
 // 30 jours pour que Bordy puisse poster les statuts.
-import { put, get, del, list } from '@vercel/blob';
+import { put, get, del, list, blobConfigured } from './blob.js';
 
 const ROOT = 'mimo-sync/';
 const INBOX = ROOT + 'imports.json';
@@ -11,7 +11,7 @@ const PHOTO_PREFIX = 'mimo-import/';
 const ACCESS = 'private';
 export const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-const configured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const configured = () => blobConfigured();
 const unavailable = () => Object.assign(new Error('Stockage indisponible (Vercel Blob).'), { status: 503 });
 
 const caches = new Map();

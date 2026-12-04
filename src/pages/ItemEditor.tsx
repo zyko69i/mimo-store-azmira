@@ -66,7 +66,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const dropPhoto = (idx: number) => set('photos', it.photos.filter((_, i) => i !== idx));
   const makeMain = (idx: number) => set('photos', [it.photos[idx], ...it.photos.filter((_, i) => i !== idx)]);
 
-  const save = (target: string | false = isNew ? '/' : '/stock') => {
+  const save = (target: string | false = isNew ? '/stock' : '/stock') => {
     if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return false; }
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
@@ -119,13 +119,13 @@ export default function ItemEditor({ id }: { id: string }) {
     setBusy('');
   };
 
-  const showQr = async () => setQr(await QRCode.toDataURL(`${it.ref} | ${it.title} | ${it.size || ''} | ${eur(it.price)}`, { margin: 1, width: 360, color: { dark: '#1B1A17', light: '#FFFFFF' } }));
+  const showQr = async () => setQr(await QRCode.toDataURL(`${it.ref} | ${it.title} | ${it.size || ''} | ${eur(it.price)}`, { margin: 1, width: 360, color: { dark: '#1a365d', light: '#FFFFFF' } }));
 
   return (
     <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <button onClick={() => navigate(isNew ? '/' : '/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> {isNew ? 'Tableau de bord' : 'Stock'}</button>
+          <button onClick={() => navigate(isNew ? '/dashboard' : '/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> {isNew ? 'Tableau de bord' : 'Stock'}</button>
           <p className="surtitre num">{it.ref}{!isNew && ' · ' + STATUS_LABEL[it.status]}</p>
           <h1 className="titre-page mt-2">{isNew ? 'Nouvel article' : it.title || 'Sans titre'}</h1>
         </div>
@@ -247,7 +247,7 @@ export default function ItemEditor({ id }: { id: string }) {
                 return (
                   <li key={p.id} className={`rounded-md border p-3 ${l.on ? 'border-transparent bg-white shadow-carte' : 'border-trait'}`}>
                     <label className="flex items-center gap-3 min-h-[36px]">
-                      <input type="checkbox" className="h-5 w-5 accent-[#1B1A17]" checked={!!l.on} onChange={(e) => setPlat(p.id, { on: e.target.checked })} data-testid={`plat-${p.id}`} />
+                      <input type="checkbox" className="h-5 w-5 accent-[#1a365d]" checked={!!l.on} onChange={(e) => setPlat(p.id, { on: e.target.checked })} data-testid={`plat-${p.id}`} />
                       <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
                       <span className="flex-1 font-medium">{p.label}</span>
                       {l.on && l.since && <span className="text-[12px] text-gris num">depuis le {fdate(l.since)}</span>}
@@ -267,32 +267,24 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Logistique</h2>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Emplacement"><input className="champ" value={it.location} onChange={(e) => set('location', e.target.value)} placeholder="Étagère A1" /></Field>
-              <Field label="Poids du colis"><select className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)}><option value="">—</option>{['< 250 g', '250 – 500 g', '500 g – 1 kg', '1 – 2 kg', '2 – 5 kg', '> 5 kg'].map((w) => <option key={w}>{w}</option>)}</select></Field>
+              <Field label="Emplacement"><input className="champ" value={it.location} onChange={(e) => set('location', e.target.value)} placeholder="Ex. Carton 3, étagère" /></Field>
               <Field label="Date d'achat"><input className="champ" type="date" value={it.buyDate} onChange={(e) => set('buyDate', e.target.value)} /></Field>
-              <Field label="Code / SKU"><input className="champ" value={it.sku} onChange={(e) => set('sku', e.target.value)} /></Field>
-              <Field label="Statut" className="col-span-2">
-                <select className="champ" value={it.status} onChange={(e) => set('status', e.target.value as ItemStatus)}>
-                  {(['brouillon', 'stock', 'en_ligne', 'reserve', 'vendu'] as ItemStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                </select>
-              </Field>
+              <Field label="SKU / code interne"><input className="champ" value={it.sku} onChange={(e) => set('sku', e.target.value)} /></Field>
+              <Field label="Poids (g)"><input className="champ" value={it.weight} onChange={(e) => set('weight', e.target.value)} /></Field>
             </div>
           </section>
         </div>
       </div>
 
-      <div className="fixed bottom-0 inset-x-0 lg:left-[248px] z-20 border-t border-trait bg-papier/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto max-w-[1180px] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <p className="text-[13px] text-gris">{dirty ? 'Modifications non enregistrées' : isNew ? 'Nouvelle fiche' : 'À jour'}</p>
-          <div className="flex gap-2 flex-wrap justify-end">
-            <button className="btn-ligne" onClick={() => navigate(isNew ? '/' : '/stock')}>Annuler</button>
-            {isNew && <button className="btn-ligne" onClick={() => save('/article/nouveau')}>Enregistrer et nouvel article</button>}
-            <button className="btn-encre" onClick={() => save()} data-testid="item-save">Enregistrer</button>
-          </div>
-        </div>
+      <div className="fixed bottom-0 left-0 right-0 lg:left-[248px] bg-papier/95 backdrop-blur border-t border-trait p-4 flex flex-wrap gap-2 justify-end z-20">
+        <button className="btn-ligne" onClick={() => save('/stock')}>Enregistrer</button>
+        {isNew && <button className="btn-encre" onClick={() => save('/article/nouveau')}>Enregistrer et nouvel article</button>}
       </div>
-      {selling && <SellModal item={getState().items.find((x) => x.id === it.id) || it} onClose={() => setSelling(false)} />}
-      {qr && <Modal title="Étiquette QR" onClose={() => setQr('')}><img src={qr} alt="QR code" className="mx-auto" /><p className="text-center text-[13px] text-gris mt-2">À coller sur l’article</p></Modal>}
+
+      {selling && <SellModal item={it} onClose={() => setSelling(false)} />}
+      <Modal open={!!qr} onClose={() => setQr('')} title="Étiquette QR">
+        {qr && <div className="text-center"><img src={qr} alt="QR code" className="mx-auto" /><p className="mt-2 text-[13px] text-gris">{it.ref} · {it.title}</p></div>}
+      </Modal>
     </div>
   );
 }

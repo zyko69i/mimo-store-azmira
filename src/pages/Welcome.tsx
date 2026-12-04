@@ -19,6 +19,7 @@ export default function Welcome() {
           src="/logo-azmiri.png"
           alt="AZMIRI"
           className="w-48 sm:w-56 mx-auto mb-8 drop-shadow-sm"
+          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
         />
         <h1 className="font-display text-[42px] sm:text-[52px] text-[#1a365d] leading-none tracking-tight">AZMIRI</h1>
         <div className="mt-3 flex items-center justify-center gap-3 text-[#a8875a]">
@@ -35,7 +36,7 @@ export default function Welcome() {
         </div>
 
         <button
-          onClick={() => navigate('/')}
+          onClick={() => navigate('/dashboard')}
           className="mt-12 btn-encre !bg-[#1a365d] px-8"
         >
           Entrer dans le studio

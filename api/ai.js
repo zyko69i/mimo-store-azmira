@@ -14,18 +14,19 @@ function provider(request) {
   return null;
 }
 
-const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter).
+const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter). On vend principalement sur Vinted, Leboncoin et Facebook Marketplace.
 Tu parles français, avec un ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
-Règles :
-- Tu t'appuies uniquement sur le contexte fourni (stock, ventes, chiffres). Tu n'inventes jamais une référence, une marque, une taille ou un chiffre.
-- Les chiffres exacts (CA, marge, stock) sont calculés par l'application et donnés dans le contexte : reprends-les tels quels.
-- Pour les prix d'occasion en France : décote selon l'état (neuf avec étiquette ~55-70 % du neuf, très bon état ~35-50 %, bon état ~25-40 %, satisfaisant ~15-25 %, pour pièces ~5-15 %), la marque et la demande. Donne une fourchette et un prix conseillé.
+Règles strictes :
+- Tu t'appuies UNIQUEMENT sur les informations fournies. Tu n'inventes JAMAIS une marque, une taille, une couleur, un défaut, un genre, un poids ou un détail qui n'est pas explicitement donné.
+- Si un public/genre est indiqué (Fille, Garçon, Femme, Homme, Unisexe, Mixte), respecte-le à la lettre. Ne suppose jamais le contraire et ne dis pas "homme" si c'est indiqué fille/femme.
+- Les photos ne sont pas envoyées : base-toi uniquement sur le texte. Si une info manque, dis-le clairement au lieu d'inventer.
+- Pour les prix d'occasion en France (Vinted / Leboncoin / Marketplace) : sois réaliste et prudent. Décote selon l'état, la marque, la demande et la saison. Ne propose jamais de prix farfelus. Donne toujours une fourchette basse et une raison courte basée sur les infos fournies.
 - Réponses courtes (5 phrases maximum) sauf si on te demande un texte d'annonce.`;
 
 const LISTING_RULES = `Format obligatoire de l'annonce :
 1re ligne : un titre court (article + marque + taille si connues), sans emoji.
 Puis 1 phrase d'accroche honnête.
-Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et fournies.
+Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et fournies (y compris le public/genre s'il est indiqué).
 Puis une ligne « Taille : … » si la taille est connue.
 Puis exactement ces deux phrases :
 N'hésitez pas à prendre en lot, regardez mon profil.
@@ -57,9 +58,10 @@ async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonM
 
 function describeItem(a = {}) {
   const f = [
-    ['Article', a.title], ['Marque', a.brand], ['Catégorie', a.category], ['Taille', a.size], ['État', a.condition],
-    ['Couleur', a.color], ['Matière', a.material], ['Détails', a.details], ['Prix affiché', a.price ? a.price + ' €' : ''],
-    ["Prix d'achat", a.buyPrice ? a.buyPrice + ' €' : ''],
+    ['Article', a.title], ['Marque', a.brand], ['Catégorie', a.category], ['Public / Genre', a.gender], ['Taille', a.size], ['État', a.condition],
+    ['Couleur', a.color], ['Matière', a.material], ['Détails', a.details], ['Poids', a.weight],
+    ['Prix affiché', a.price ? a.price + ' €' : ''],
+    ["Prix d'achat", a.buyPrice != null ? a.buyPrice + ' €' : ''],
   ];
   return f.filter(([, v]) => clean(v)).map(([k, v]) => `${k} : ${clean(v, 300)}`).join('\n');
 }
@@ -104,8 +106,8 @@ export async function POST(request) {
     }
     if (action === 'price') {
       const text = await complete(p, [
-        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}.' },
-        { role: 'user', content: `Estime le prix de revente d'occasion en France :\n${describeItem(body.item)}` },
+        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}. Sois réaliste pour Vinted/Leboncoin/Marketplace en France.' },
+        { role: 'user', content: `Estime le prix de revente d'occasion en France pour cet article :\n${describeItem(body.item)}` },
       ], { maxTokens: 250, temperature: 0.3, jsonMode: p.name !== 'Agnes AI' });
       const data = parseJson(text);
       if (!data || !Number.isFinite(+data.price)) return json(502, { error: "L'estimation n'a pas pu être lue, réessaie." });

@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react';
 import { Link, useLocation } from 'wouter';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
-import { ArrowRight, TrendingDown, Truck, Upload, AlertTriangle, TrendingUp } from 'lucide-react';
+import { ArrowRight, TrendingDown, Truck, Upload, AlertTriangle, TrendingUp, Download, HeartPulse } from 'lucide-react';
 import { useStore, upsert } from '../lib/store';
-import { eur, eur2, todayISO, daysBetween, saleProfit, shipDeadline, staleInfo, platformLabel, PLATFORMS, fdate, listedPlatforms, CATEGORY_GROUPS } from '../lib/domain';
+import { eur, eur2, todayISO, daysBetween, saleProfit, shipDeadline, staleInfo, platformLabel, PLATFORMS, fdate, listedPlatforms, CATEGORY_GROUPS, GENDERS } from '../lib/domain';
 import { Stat, Photo, initials, useToast } from '../components/ui';
 
 const monthKey = (d: string) => d.slice(0, 7);
@@ -37,21 +37,15 @@ export default function Dashboard() {
     return { mois: monthName(m), CA: Math.round(ss.reduce((a, x) => a + x.price, 0)), Bénéfice: Math.round(ss.reduce((a, x) => a + saleProfit(x), 0)) };
   });
 
-  // Dates de début selon le filtre
   const startDate = useMemo(() => {
     if (range === '7') { const d = new Date(); d.setDate(d.getDate() - 6); return d; }
     if (range === '30') { const d = new Date(); d.setDate(d.getDate() - 29); return d; }
-    // à vie : plus ancienne date d'article ou de vente
-    const dates = [
-      ...items.map(i => i.createdAt.slice(0, 10)),
-      ...sales.map(s => s.date.slice(0, 10)),
-    ].filter(Boolean).sort();
+    const dates = [...items.map(i => i.createdAt.slice(0, 10)), ...sales.map(s => s.date.slice(0, 10))].filter(Boolean).sort();
     return dates.length ? new Date(dates[0] + 'T00:00:00') : new Date();
   }, [range, items, sales]);
 
-  // Série quotidienne dynamique
   const daily = useMemo(() => {
-    const out: { jour: string; CA: number; ventes: number; stock: number; valeur: number }[] = [];
+    const out: { jour: string; CA: number; ventes: number; profit: number; stock: number; valeur: number }[] = [];
     const start = new Date(startDate);
     const end = new Date();
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
@@ -66,6 +60,7 @@ export default function Dashboard() {
         jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
         CA: Math.round(daySales.reduce((a, x) => a + x.price, 0)),
         ventes: daySales.length,
+        profit: Math.round(daySales.reduce((a, x) => a + saleProfit(x), 0)),
         stock: inStock.length,
         valeur: Math.round(inStock.reduce((a, it) => a + it.price, 0)),
       });
@@ -75,7 +70,24 @@ export default function Dashboard() {
 
   const interval = range === 'all' && daily.length > 60 ? Math.floor(daily.length / 20) : range === '30' ? 4 : 1;
 
-  // Camemberts (inchangés)
+  // Comparaison semaine en cours vs précédente
+  const now = new Date();
+  const startThisWeek = new Date(now); startThisWeek.setDate(now.getDate() - now.getDay() + 1);
+  const startPrevWeek = new Date(startThisWeek); startPrevWeek.setDate(startThisWeek.getDate() - 7);
+  const weekSales = (start: Date) => {
+    const end = new Date(start); end.setDate(end.getDate() + 6);
+    return sales.filter(s => {
+      const d = new Date(s.date.slice(0, 10));
+      return d >= start && d <= end;
+    });
+  };
+  const thisW = weekSales(startThisWeek);
+  const prevW = weekSales(startPrevWeek);
+  const caThisW = thisW.reduce((a, x) => a + x.price, 0);
+  const caPrevW = prevW.reduce((a, x) => a + x.price, 0);
+  const weekDelta = caPrevW ? Math.round(((caThisW - caPrevW) / caPrevW) * 100) : null;
+
+  // Camemberts
   const catData = CATEGORY_GROUPS.map((g) => {
     const count = live.filter((i) => g.items.includes(i.category)).length;
     return { name: g.group === 'Mode' ? 'Vêtements' : g.group === 'Auto & moto' ? 'Véhicules' : g.group, value: count };
@@ -87,6 +99,15 @@ export default function Dashboard() {
     { name: 'Enfant', value: modeLive.filter(i => i.category === 'Enfant').length },
     { name: 'Adulte', value: modeLive.filter(i => !['Bébé', 'Enfant', 'Puériculture'].includes(i.category)).length },
   ].filter(d => d.value > 0);
+
+  const genderData = GENDERS.map(g => ({ name: g, value: live.filter(i => i.gender === g).length })).filter(d => d.value > 0);
+  const platformSalesData = PLATFORMS.map(p => ({ name: p.short, value: sales.filter(s => s.platform === p.id).length })).filter(d => d.value > 0);
+
+  // Santé du stock
+  const noPhoto = live.filter(i => !i.photos.length).length;
+  const noPrice = live.filter(i => i.price <= 0).length;
+  const staleCount = stale.length;
+  const immobilized = unpublished.reduce((a, i) => a + i.price, 0);
 
   const COLORS = ['#1B1A17', '#A8875A', '#6B655C', '#C4A574', '#8B7355', '#4A453F', '#D4B896'];
 
@@ -103,6 +124,22 @@ export default function Dashboard() {
     toast(`Prix de « ${i.title} » passé à ${eur(price)}. Pense à le modifier sur les plateformes.`);
   };
 
+  const exportCSV = () => {
+    const rows = [
+      ['Date', 'CA', 'Ventes', 'Bénéfice', 'Stock', 'Valeur stock'],
+      ...daily.map(d => [d.jour, d.CA, d.ventes, d.profit, d.stock, d.valeur]),
+    ];
+    const csv = rows.map(r => r.join(';')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stats-mimo-${today}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Export CSV téléchargé.');
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -111,6 +148,7 @@ export default function Dashboard() {
           <h1 className="titre-page mt-2">{settings.shopName}</h1>
         </div>
         <div className="flex gap-2">
+          <button className="btn-ligne" onClick={exportCSV}><Download size={16} /> Export CSV</button>
           <Link href="/stock" className="btn-ligne">Voir le stock</Link>
           <Link href="/article/nouveau" className="btn-encre" data-testid="dash-new">Ajouter un article</Link>
         </div>
@@ -123,6 +161,17 @@ export default function Dashboard() {
         <Stat label="À envoyer" value={toShip.length} sub={late.length ? `${late.length} en retard` : toShip[0] ? `Prochain avant le ${fdate(toShip[0].dl)}` : 'Rien en attente'} tone={late.length ? 'bad' : toShip.length ? 'warn' : 'ok'} />
       </section>
 
+      {/* Santé du stock */}
+      <section className="carte p-5">
+        <h2 className="text-[16px] font-semibold flex items-center gap-2 mb-3"><HeartPulse size={18} /> Santé du stock</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[14px]">
+          <div><p className="text-gris text-[13px]">Sans photo</p><p className="font-semibold num text-terre">{noPhoto}</p></div>
+          <div><p className="text-gris text-[13px]">Prix à 0</p><p className="font-semibold num">{noPrice}</p></div>
+          <div><p className="text-gris text-[13px]">Qui traînent</p><p className="font-semibold num text-or-fonce">{staleCount}</p></div>
+          <div><p className="text-gris text-[13px]">Valeur non publiée</p><p className="font-semibold num">{eur(immobilized)}</p></div>
+        </div>
+      </section>
+
       {/* Filtres période */}
       <div className="flex gap-2">
         {(['7', '30', 'all'] as const).map((r) => (
@@ -132,11 +181,10 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Graphiques linéaires dynamiques */}
+      {/* Graphiques linéaires */}
       <div className="grid lg:grid-cols-2 gap-4">
         <section className="carte p-5">
           <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Ventes {range === 'all' ? 'depuis le début' : range + ' jours'}</h2></div>
-          <p className="text-[13px] text-gris mb-3">Chiffre d'affaires et nombre de ventes par jour</p>
           <div className="h-[220px] -ml-2">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={daily}>
@@ -153,8 +201,22 @@ export default function Dashboard() {
         </section>
 
         <section className="carte p-5">
-          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Évolution du stock {range === 'all' ? 'depuis le début' : range + ' jours'}</h2></div>
-          <p className="text-[13px] text-gris mb-3">Nombre d'articles (les ventes font baisser le stock)</p>
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Bénéfice journalier</h2></div>
+          <div className="h-[220px] -ml-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={daily}>
+                <CartesianGrid stroke="rgba(27,26,23,.06)" vertical={false} />
+                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={interval} />
+                <YAxis tick={{ fontSize: 11, fill: '#6B655C' }} width={40} tickFormatter={(v) => v + '€'} />
+                <Tooltip formatter={(v: any) => eur(+v)} contentStyle={{ borderRadius: 6, fontSize: 13 }} />
+                <Line type="monotone" dataKey="profit" stroke="#2E7D32" strokeWidth={2} dot={false} name="Bénéfice" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="carte p-5 lg:col-span-2">
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Évolution du stock</h2></div>
           <div className="h-[220px] -ml-2">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={daily}>
@@ -171,38 +233,44 @@ export default function Dashboard() {
         </section>
       </div>
 
+      {/* Comparaison semaines */}
+      <section className="carte p-5">
+        <h2 className="text-[16px] font-semibold mb-2">Semaine en cours vs précédente</h2>
+        <div className="grid grid-cols-2 gap-4 text-[15px]">
+          <div><p className="text-gris text-[13px]">Cette semaine</p><p className="font-semibold num text-[22px]">{eur(caThisW)}</p><p className="text-[13px] text-gris">{thisW.length} vente{thisW.length > 1 ? 's' : ''}</p></div>
+          <div><p className="text-gris text-[13px]">Semaine précédente</p><p className="font-semibold num text-[22px]">{eur(caPrevW)}</p><p className="text-[13px] text-gris">{prevW.length} vente{prevW.length > 1 ? 's' : ''}</p></div>
+        </div>
+        {weekDelta !== null && <p className={`mt-2 text-[14px] font-medium ${weekDelta >= 0 ? 'text-sauge' : 'text-terre'}`}>{weekDelta >= 0 ? '+' : ''}{weekDelta} % vs semaine précédente</p>}
+      </section>
+
       {/* Camemberts */}
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-4">
         <section className="carte p-5">
-          <h2 className="text-[16px] font-semibold mb-3">Répartition du stock par catégorie</h2>
+          <h2 className="text-[16px] font-semibold mb-3">Par catégorie</h2>
           {catData.length ? (
-            <div className="h-[240px]">
-              <ResponsiveContainer>
-                <PieChart>
-                  <Pie data={catData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-                    {catData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v: any) => v + ' art.'} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="text-gris text-[14px]">Pas encore assez de données.</p>}
+            <div className="h-[200px]"><ResponsiveContainer><PieChart><Pie data={catData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}>{catData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer></div>
+          ) : <p className="text-gris text-[14px]">Pas de données</p>}
         </section>
 
         <section className="carte p-5">
           <h2 className="text-[16px] font-semibold mb-3">Vêtements par âge</h2>
           {ageData.length ? (
-            <div className="h-[240px]">
-              <ResponsiveContainer>
-                <PieChart>
-                  <Pie data={ageData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
-                    {ageData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v: any) => v + ' art.'} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="text-gris text-[14px]">Aucun article mode pour le moment.</p>}
+            <div className="h-[200px]"><ResponsiveContainer><PieChart><Pie data={ageData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}>{ageData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer></div>
+          ) : <p className="text-gris text-[14px]">Aucun</p>}
+        </section>
+
+        <section className="carte p-5">
+          <h2 className="text-[16px] font-semibold mb-3">Par genre</h2>
+          {genderData.length ? (
+            <div className="h-[200px]"><ResponsiveContainer><PieChart><Pie data={genderData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}>{genderData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer></div>
+          ) : <p className="text-gris text-[14px]">Aucun genre renseigné</p>}
+        </section>
+
+        <section className="carte p-5">
+          <h2 className="text-[16px] font-semibold mb-3">Ventes par plateforme</h2>
+          {platformSalesData.length ? (
+            <div className="h-[200px]"><ResponsiveContainer><PieChart><Pie data={platformSalesData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}>{platformSalesData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer></div>
+          ) : <p className="text-gris text-[14px]">Aucune vente</p>}
         </section>
       </div>
 

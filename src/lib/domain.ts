@@ -69,6 +69,15 @@ export const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.items);
 export const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
 export const GENDERS = ['Fille', 'Garçon', 'Femme', 'Homme', 'Unisexe', 'Mixte'];
 
+export const SIZE_GROUPS: { group: string; items: string[] }[] = [
+  { group: 'Bébé', items: ['Prématuré', '0-1 mois', '1-3 mois', '3-6 mois', '6-9 mois', '9-12 mois', '12-18 mois', '18-24 mois', '2 ans'] },
+  { group: 'Enfant', items: ['3 ans', '4 ans', '5 ans', '6 ans', '8 ans', '10 ans', '12 ans', '14 ans', '16 ans'] },
+  { group: 'Adulte', items: ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '34', '36', '38', '40', '42', '44', '46', '48', '50', '52'] },
+  { group: 'Chaussures', items: ['16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'] },
+  { group: 'Autre', items: ['Unique', 'À préciser'] },
+];
+export const SIZES = SIZE_GROUPS.flatMap((g) => g.items);
+
 // ---------- Utilitaires ----------
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 export const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };

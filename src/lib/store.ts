@@ -21,11 +21,12 @@ export async function initStore() {
     if (saved && Array.isArray(saved.items)) {
       state = { ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings, fees: { ...DEFAULT_SETTINGS.fees, ...(saved.settings?.fees || {}) } } };
     } else {
-      state = { ...demoData(), seeded: true };
+      // Un premier lancement démarre vide : les données de démo restent accessibles sur demande.
+      state = { items: [], sales: [], clients: [], expenses: [], settings: DEFAULT_SETTINGS };
       await persist();
     }
   } catch {
-    state = { ...demoData(), seeded: true };
+    state = { items: [], sales: [], clients: [], expenses: [], settings: DEFAULT_SETTINGS };
   }
   if (!state.settings.shopKey) state.settings = { ...state.settings, shopKey: randomKey() };
   ready = true; emit();

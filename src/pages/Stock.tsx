@@ -61,7 +61,7 @@ export default function Stock() {
         <div><p className="surtitre">Inventaire</p><h1 className="titre-page mt-2">Stock</h1></div>
         <div className="flex gap-2">
           <Link href="/article/nouveau" className="btn-encre btn-sm" data-testid="stock-new"><Plus size={15} /> Article</Link>
-          <Link href="/article/nouveau" className="btn-ligne btn-sm" title="Ajouter un véhicule ou pièce"><Car size={15} /> Véhicule</Link>
+          <Link href="/article/vehicule" className="btn-ligne btn-sm" title="Ajouter un véhicule ou pièce"><Car size={15} /> Véhicule</Link>
         </div>
       </div>
 
@@ -71,7 +71,6 @@ export default function Stock() {
           { v: 'stock', l: 'Non publiés', n: count('stock') }, { v: 'brouillon', l: 'Brouillons', n: count('brouillon') }, { v: 'vendu', l: 'Vendus', n: count('vendu') },
         ]} />
 
-        {/* Navigation hiérarchique des catégories */}
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5 items-center">
             <span className="text-[13px] text-gris mr-1">Catégories :</span>

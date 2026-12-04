@@ -8,32 +8,32 @@ function provider(request) {
   const env = process.env;
   if (env.AGNES_API_KEY) return { name: 'Agnes AI', base: 'https://apihub.agnes-ai.com/v1', key: env.AGNES_API_KEY, model: env.AGNES_MODEL || 'agnes-3.0-flash' };
   if (env.GROQ_API_KEY) return { name: 'Groq', base: 'https://api.groq.com/openai/v1', key: env.GROQ_API_KEY, model: env.GROQ_MODEL || 'openai/gpt-oss-20b' };
-  if (env.OPENAI_API_KEY) return { name: 'OpenAI', base: 'https://api.openai.com/v1', key: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-4.1-mini' };
+  if (env.OPENAI_API_KEY) return { name: 'OpenAI', base: 'https://api.openai.com/v1', key: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-4o' };
   const gw = env.AI_GATEWAY_API_KEY || request.headers.get('x-vercel-oidc-token') || env.VERCEL_OIDC_TOKEN;
-  if (gw) return { name: 'Vercel AI Gateway', base: 'https://ai-gateway.vercel.sh/v1', key: gw, model: env.AI_GATEWAY_MODEL || 'openai/gpt-4.1-mini' };
+  if (gw) return { name: 'Vercel AI Gateway', base: 'https://ai-gateway.vercel.sh/v1', key: gw, model: env.AI_GATEWAY_MODEL || 'openai/gpt-4o' };
   return null;
 }
 
-const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter). On vend principalement sur Vinted, Leboncoin et Facebook Marketplace.
-Tu parles français, avec un ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
-Règles strictes et prioritaires :
-- Tu t'appuies UNIQUEMENT sur les informations fournies. Tu n'inventes JAMAIS une marque, une taille, une couleur, un défaut, un genre, un poids ou un détail qui n'est pas explicitement donné.
-- Public / Genre : si « Fille », « Garçon », « Femme », « Homme », « Unisexe » ou « Mixte » est indiqué, tu le respectes à la lettre. Ne suppose jamais le contraire.
-- Bébé vs Enfant : distingue clairement. Si la taille est en mois (0-1 mois, 3-6 mois, 12-18 mois, etc.) ou la catégorie est « Bébé » ou « Puériculture », c'est un article BÉBÉ. N'utilise jamais le mot « enfant » pour un article bébé. « Enfant » commence à partir de 2-3 ans.
-- Pour les prix d'occasion en France (Vinted / Leboncoin / Marketplace) : sois TRÈS réaliste et prudent. Base-toi sur le prix d'achat, l'état, la marque, la demande et la saison. Ne propose JAMAIS de prix farfelus (trop élevés ou trop bas sans justification claire). Donne toujours une fourchette basse et une raison courte basée uniquement sur les infos fournies.
-- Les photos ne sont pas envoyées : base-toi uniquement sur le texte. Si une info manque, dis-le clairement au lieu d'inventer.
-- Réponses courtes (5 phrases maximum) sauf si on te demande un texte d'annonce.`;
+const PERSONA = `Tu es Mira, experte en vente de seconde main sur Vinted, Leboncoin et Facebook Marketplace. Tu travailles pour MiMo Store Azmira à Montélimar.
+Tu parles français, ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
+Règles ABSOLUES :
+- Tu n'inventes JAMAIS rien. Tu décris uniquement ce qui est clairement visible sur les photos ou explicitement fourni dans le texte.
+- Si tu n'es pas sûr (marque illisible, taille non visible, état ambigu, motif pas clair...), tu laisses le champ VIDE. Mieux vaut rien que de la merde.
+- Tu es une experte vente : tu regardes la matière, les couleurs, les motifs, l'état d'usure, les défauts, l'étiquette (taille, marque, composition), le style.
+- Distingue clairement BÉBÉ (tailles en mois, 0-24 mois, catégorie bébé) et ENFANT (à partir de 2-3 ans). N'écris jamais "enfant" pour un article bébé.
+- Respecte le genre indiqué (Fille/Garçon/Femme/Homme) ou déduis-le uniquement s'il est évident sur les photos (ex. body fille, chemise homme).
+- Pour les prix : sois TRÈS réaliste pour le marché français d'occasion. Base-toi sur ce que tu vois + prix d'achat + état. Pas de prix farfelus.
+- Photos : analyse-les attentivement. C'est ta source principale.`;
 
 const LISTING_RULES = `Format obligatoire de l'annonce :
-1re ligne : un titre court (article + marque + taille si connues), sans emoji. Inclure le public/genre si pertinent (ex. « Body bébé fille 3-6 mois »).
+1re ligne : un titre court (article + marque + taille si connues), sans emoji. Inclure le public/genre si pertinent.
 Puis 1 phrase d'accroche honnête.
-Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et fournies (y compris le public/genre et la taille s'ils sont indiqués).
-Puis une ligne « Taille : … » si la taille est connue.
+Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et visibles/fournies.
+Puis une ligne « Taille : … » si connue.
 Puis exactement ces deux phrases :
 N'hésitez pas à prendre en lot, regardez mon profil.
 Remise sur les lots : plus vous en prenez, plus la réduction est grande !
-Puis 4 à 6 hashtags pertinents sur une seule ligne.
-Adapte légèrement le ton à la plateforme demandée (Vinted : mode et lots ; Leboncoin : précis, remise en main propre possible ; Facebook : direct et local).`;
+Puis 4 à 6 hashtags pertinents sur une seule ligne.`;
 
 async function complete(p, messages, { maxTokens = 600, temperature = 0.6, jsonMode = false } = {}) {
   const body = { model: p.model, messages, max_tokens: maxTokens, temperature };
@@ -67,6 +67,16 @@ function describeItem(a = {}) {
   return f.filter(([, v]) => clean(v)).map(([k, v]) => `${k} : ${clean(v, 300)}`).join('\n');
 }
 
+function buildUserContent(text, images = []) {
+  const content = [{ type: 'text', text }];
+  for (const img of images.slice(0, 4)) {
+    if (img && typeof img === 'string' && img.startsWith('data:image')) {
+      content.push({ type: 'image_url', image_url: { url: img } });
+    }
+  }
+  return content.length > 1 ? content : text;
+}
+
 function parseJson(text) {
   const m = String(text).match(/\{[\s\S]*\}/);
   if (!m) return null;
@@ -85,6 +95,8 @@ export async function POST(request) {
   if (!p) return json(503, { error: "Aucune IA n'est configurée. Ajoute AGNES_API_KEY, GROQ_API_KEY, OPENAI_API_KEY ou active Vercel AI Gateway dans les variables d'environnement du projet Vercel." });
   try {
     const body = await readJson(request);
+    const images = Array.isArray(body.images) ? body.images : [];
+
     if (action === 'chat') {
       const history = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
         .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
@@ -99,20 +111,42 @@ export async function POST(request) {
     }
     if (action === 'listing') {
       const platform = clean(body.platform, 20) || 'vinted';
+      const userContent = buildUserContent(`Rédige l'annonce ${platform} pour cet article (base-toi sur les photos si fournies) :\n${describeItem(body.item)}`, images);
       const text = await complete(p, [
         { role: 'system', content: PERSONA + '\n\n' + LISTING_RULES },
-        { role: 'user', content: `Rédige l'annonce ${platform} pour cet article :\n${describeItem(body.item)}` },
-      ], { maxTokens: 500, temperature: 0.4 });
+        { role: 'user', content: userContent },
+      ], { maxTokens: 500, temperature: 0.3 });
       return json(200, { text, provider: p.name });
     }
     if (action === 'price') {
+      const userContent = buildUserContent(`Estime le prix de revente d'occasion en France pour cet article. Regarde bien les photos (matière, état, marque, style). Sois réaliste. Infos :\n${describeItem(body.item)}`, images);
       const text = await complete(p, [
-        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}. Sois extrêmement réaliste pour Vinted/Leboncoin/Marketplace en France. Respecte strictement la distinction bébé/enfant et le genre indiqué. Ne propose jamais de prix farfelu.' },
-        { role: 'user', content: `Estime le prix de revente d'occasion en France pour cet article (base-toi sur le prix d'achat, l'état et le marché réel) :\n${describeItem(body.item)}` },
-      ], { maxTokens: 250, temperature: 0.2, jsonMode: p.name !== 'Agnes AI' });
+        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}. Sois extrêmement réaliste. Pas de prix farfelu.' },
+        { role: 'user', content: userContent },
+      ], { maxTokens: 300, temperature: 0.2, jsonMode: true });
       const data = parseJson(text);
       if (!data || !Number.isFinite(+data.price)) return json(502, { error: "L'estimation n'a pas pu être lue, réessaie." });
       return json(200, { price: Math.round(+data.price), low: Math.round(+data.low || +data.price * 0.8), high: Math.round(+data.high || +data.price * 1.2), reason: clean(data.reason, 400), provider: p.name });
+    }
+    if (action === 'analyze') {
+      const userContent = buildUserContent(`Tu es une experte vente seconde main. Analyse ces photos attentivement (matière, couleur, motif, état, étiquette, taille, marque, style, défauts).\nRemplis UNIQUEMENT les champs dont tu es sûr. Si tu ne sais pas ou si ce n'est pas clairement visible, laisse le champ vide (""). N'invente RIEN.\nChamps possibles : title, brand, category, size, condition, color, material, gender, details.\nInfos déjà saisies (tu peux les confirmer ou laisser vides si contradictoires) :\n${describeItem(body.item || {})}`, images);
+      const text = await complete(p, [
+        { role: 'system', content: PERSONA + '\nRéponds UNIQUEMENT en JSON valide : {"title":"","brand":"","category":"","size":"","condition":"","color":"","material":"","gender":"","details":""}. Laisse vide si pas sûr.' },
+        { role: 'user', content: userContent },
+      ], { maxTokens: 400, temperature: 0.1, jsonMode: true });
+      const data = parseJson(text) || {};
+      return json(200, {
+        title: clean(data.title, 90),
+        brand: clean(data.brand, 60),
+        category: clean(data.category, 60),
+        size: clean(data.size, 40),
+        condition: clean(data.condition, 40),
+        color: clean(data.color, 40),
+        material: clean(data.material, 40),
+        gender: clean(data.gender, 20),
+        details: clean(data.details, 300),
+        provider: p.name,
+      });
     }
     return json(404, { error: 'Action IA inconnue.' });
   } catch (e) {

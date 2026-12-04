@@ -31,6 +31,9 @@ export default function Dashboard() {
   const toShip = sales.filter((x) => x.status === 'a_envoyer').map((x) => ({ x, dl: shipDeadline(settings, x) })).sort((a, b) => a.dl.localeCompare(b.dl));
   const late = toShip.filter((t) => t.dl < today);
 
+  const stale = live.map((i) => ({ i, s: staleInfo(i, settings, today) })).filter((r) => r.s?.stale).sort((a, b) => (b.s!.days - a.s!.days));
+  const unpublished = live.filter((i) => i.status !== 'brouillon' && listedPlatforms(i).length === 0);
+
   const months: string[] = []; for (let k = 5; k >= 0; k--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); months.push(d.toISOString().slice(0, 7)); }
   const chart = months.map((m) => {
     const ss = sales.filter((x) => monthKey(x.date) === m);
@@ -70,7 +73,6 @@ export default function Dashboard() {
 
   const interval = range === 'all' && daily.length > 60 ? Math.floor(daily.length / 20) : range === '30' ? 4 : 1;
 
-  // Comparaison semaine en cours vs précédente
   const now = new Date();
   const startThisWeek = new Date(now); startThisWeek.setDate(now.getDate() - now.getDay() + 1);
   const startPrevWeek = new Date(startThisWeek); startPrevWeek.setDate(startThisWeek.getDate() - 7);
@@ -87,7 +89,6 @@ export default function Dashboard() {
   const caPrevW = prevW.reduce((a, x) => a + x.price, 0);
   const weekDelta = caPrevW ? Math.round(((caThisW - caPrevW) / caPrevW) * 100) : null;
 
-  // Camemberts
   const catData = CATEGORY_GROUPS.map((g) => {
     const count = live.filter((i) => g.items.includes(i.category)).length;
     return { name: g.group === 'Mode' ? 'Vêtements' : g.group === 'Auto & moto' ? 'Véhicules' : g.group, value: count };
@@ -103,7 +104,6 @@ export default function Dashboard() {
   const genderData = GENDERS.map(g => ({ name: g, value: live.filter(i => i.gender === g).length })).filter(d => d.value > 0);
   const platformSalesData = PLATFORMS.map(p => ({ name: p.short, value: sales.filter(s => s.platform === p.id).length })).filter(d => d.value > 0);
 
-  // Santé du stock
   const noPhoto = live.filter(i => !i.photos.length).length;
   const noPrice = live.filter(i => i.price <= 0).length;
   const staleCount = stale.length;
@@ -113,8 +113,6 @@ export default function Dashboard() {
 
   const byPlatform = PLATFORMS.map((p) => ({ p, ca: sales.filter((x) => x.platform === p.id).reduce((a, x) => a + x.price, 0), n: sales.filter((x) => x.platform === p.id).length })).filter((r) => r.n).sort((a, b) => b.ca - a.ca);
   const maxCa = Math.max(1, ...byPlatform.map((r) => r.ca));
-  const stale = live.map((i) => ({ i, s: staleInfo(i, settings, today) })).filter((r) => r.s?.stale).sort((a, b) => (b.s!.days - a.s!.days));
-  const unpublished = live.filter((i) => i.status !== 'brouillon' && listedPlatforms(i).length === 0);
   const delta = caP ? Math.round(((caM - caP) / caP) * 100) : null;
 
   const applyMarkdown = (id: string, price: number) => {
@@ -161,7 +159,6 @@ export default function Dashboard() {
         <Stat label="À envoyer" value={toShip.length} sub={late.length ? `${late.length} en retard` : toShip[0] ? `Prochain avant le ${fdate(toShip[0].dl)}` : 'Rien en attente'} tone={late.length ? 'bad' : toShip.length ? 'warn' : 'ok'} />
       </section>
 
-      {/* Santé du stock */}
       <section className="carte p-5">
         <h2 className="text-[16px] font-semibold flex items-center gap-2 mb-3"><HeartPulse size={18} /> Santé du stock</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[14px]">
@@ -172,7 +169,6 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* Filtres période */}
       <div className="flex gap-2">
         {(['7', '30', 'all'] as const).map((r) => (
           <button key={r} className={`btn-ligne btn-sm ${range === r ? '!bg-encre !text-creme' : ''}`} onClick={() => setRange(r)}>
@@ -181,7 +177,6 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Graphiques linéaires */}
       <div className="grid lg:grid-cols-2 gap-4">
         <section className="carte p-5">
           <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Ventes {range === 'all' ? 'depuis le début' : range + ' jours'}</h2></div>
@@ -233,7 +228,6 @@ export default function Dashboard() {
         </section>
       </div>
 
-      {/* Comparaison semaines */}
       <section className="carte p-5">
         <h2 className="text-[16px] font-semibold mb-2">Semaine en cours vs précédente</h2>
         <div className="grid grid-cols-2 gap-4 text-[15px]">
@@ -243,7 +237,6 @@ export default function Dashboard() {
         {weekDelta !== null && <p className={`mt-2 text-[14px] font-medium ${weekDelta >= 0 ? 'text-sauge' : 'text-terre'}`}>{weekDelta >= 0 ? '+' : ''}{weekDelta} % vs semaine précédente</p>}
       </section>
 
-      {/* Camemberts */}
       <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-4">
         <section className="carte p-5">
           <h2 className="text-[16px] font-semibold mb-3">Par catégorie</h2>

@@ -70,7 +70,7 @@ export default function ItemEditor({ id }: { id: string }) {
     const row = { ...it, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
     upsert('items', row); setDirty(false);
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
-    if (go) navigate(isNew ? '/article/' + row.id : '/stock');
+    if (go) navigate('/stock');
     return true;
   };
   const del = async () => {
@@ -249,4 +249,5 @@ export default function ItemEditor({ id }: { id: string }) {
     </div>
   );
 }
+
 

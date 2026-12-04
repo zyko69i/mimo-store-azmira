@@ -16,17 +16,18 @@ function provider(request) {
 
 const PERSONA = `Tu es Mira, l'assistante de MiMo Store Azmira, une boutique de revente d'occasion basée à Montélimar (vêtements, chaussures, accessoires, high-tech, outils, pièces auto et scooter). On vend principalement sur Vinted, Leboncoin et Facebook Marketplace.
 Tu parles français, avec un ton chaleureux, direct et professionnel. Tu tutoies le vendeur.
-Règles strictes :
+Règles strictes et prioritaires :
 - Tu t'appuies UNIQUEMENT sur les informations fournies. Tu n'inventes JAMAIS une marque, une taille, une couleur, un défaut, un genre, un poids ou un détail qui n'est pas explicitement donné.
-- Si un public/genre est indiqué (Fille, Garçon, Femme, Homme, Unisexe, Mixte), respecte-le à la lettre. Ne suppose jamais le contraire et ne dis pas "homme" si c'est indiqué fille/femme.
+- Public / Genre : si « Fille », « Garçon », « Femme », « Homme », « Unisexe » ou « Mixte » est indiqué, tu le respectes à la lettre. Ne suppose jamais le contraire.
+- Bébé vs Enfant : distingue clairement. Si la taille est en mois (0-1 mois, 3-6 mois, 12-18 mois, etc.) ou la catégorie est « Bébé » ou « Puériculture », c'est un article BÉBÉ. N'utilise jamais le mot « enfant » pour un article bébé. « Enfant » commence à partir de 2-3 ans.
+- Pour les prix d'occasion en France (Vinted / Leboncoin / Marketplace) : sois TRÈS réaliste et prudent. Base-toi sur le prix d'achat, l'état, la marque, la demande et la saison. Ne propose JAMAIS de prix farfelus (trop élevés ou trop bas sans justification claire). Donne toujours une fourchette basse et une raison courte basée uniquement sur les infos fournies.
 - Les photos ne sont pas envoyées : base-toi uniquement sur le texte. Si une info manque, dis-le clairement au lieu d'inventer.
-- Pour les prix d'occasion en France (Vinted / Leboncoin / Marketplace) : sois réaliste et prudent. Décote selon l'état, la marque, la demande et la saison. Ne propose jamais de prix farfelus. Donne toujours une fourchette basse et une raison courte basée sur les infos fournies.
 - Réponses courtes (5 phrases maximum) sauf si on te demande un texte d'annonce.`;
 
 const LISTING_RULES = `Format obligatoire de l'annonce :
-1re ligne : un titre court (article + marque + taille si connues), sans emoji.
+1re ligne : un titre court (article + marque + taille si connues), sans emoji. Inclure le public/genre si pertinent (ex. « Body bébé fille 3-6 mois »).
 Puis 1 phrase d'accroche honnête.
-Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et fournies (y compris le public/genre s'il est indiqué).
+Puis 3 à 4 puces commençant par « – » avec uniquement des informations vraies et fournies (y compris le public/genre et la taille s'ils sont indiqués).
 Puis une ligne « Taille : … » si la taille est connue.
 Puis exactement ces deux phrases :
 N'hésitez pas à prendre en lot, regardez mon profil.
@@ -101,14 +102,14 @@ export async function POST(request) {
       const text = await complete(p, [
         { role: 'system', content: PERSONA + '\n\n' + LISTING_RULES },
         { role: 'user', content: `Rédige l'annonce ${platform} pour cet article :\n${describeItem(body.item)}` },
-      ], { maxTokens: 500, temperature: 0.5 });
+      ], { maxTokens: 500, temperature: 0.4 });
       return json(200, { text, provider: p.name });
     }
     if (action === 'price') {
       const text = await complete(p, [
-        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}. Sois réaliste pour Vinted/Leboncoin/Marketplace en France.' },
-        { role: 'user', content: `Estime le prix de revente d'occasion en France pour cet article :\n${describeItem(body.item)}` },
-      ], { maxTokens: 250, temperature: 0.3, jsonMode: p.name !== 'Agnes AI' });
+        { role: 'system', content: PERSONA + '\nRéponds uniquement en JSON : {"price": nombre, "low": nombre, "high": nombre, "reason": "1 à 2 phrases"}. Sois extrêmement réaliste pour Vinted/Leboncoin/Marketplace en France. Respecte strictement la distinction bébé/enfant et le genre indiqué. Ne propose jamais de prix farfelu.' },
+        { role: 'user', content: `Estime le prix de revente d'occasion en France pour cet article (base-toi sur le prix d'achat, l'état et le marché réel) :\n${describeItem(body.item)}` },
+      ], { maxTokens: 250, temperature: 0.2, jsonMode: p.name !== 'Agnes AI' });
       const data = parseJson(text);
       if (!data || !Number.isFinite(+data.price)) return json(502, { error: "L'estimation n'a pas pu être lue, réessaie." });
       return json(200, { price: Math.round(+data.price), low: Math.round(+data.low || +data.price * 0.8), high: Math.round(+data.high || +data.price * 1.2), reason: clean(data.reason, 400), provider: p.name });

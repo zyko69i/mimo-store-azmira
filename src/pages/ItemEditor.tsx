@@ -3,7 +3,7 @@ import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, GENDERS, PLATFORMS, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, GENDERS, SIZE_GROUPS, PLATFORMS, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId } from '../lib/domain';
 import { api } from '../lib/listing';
 import { Field, Photo, initials, useConfirm, useToast, Modal } from '../components/ui';
 import SellModal from '../components/SellModal';
@@ -57,7 +57,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const dropPhoto = (idx: number) => set('photos', it.photos.filter((_, i) => i !== idx));
   const makeMain = (idx: number) => set('photos', [it.photos[idx], ...it.photos.filter((_, i) => i !== idx)]);
 
-  const save = (go = true) => {
+  const save = (target: string | false = isNew ? '/' : '/stock') => {
     if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return false; }
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
@@ -65,12 +65,11 @@ export default function ItemEditor({ id }: { id: string }) {
     const anyOn = PLATFORMS.some((p) => it.platforms[p.id]?.on);
     let status: ItemStatus = it.status;
     if (status !== 'vendu' && status !== 'reserve' && status !== 'brouillon') status = anyOn ? 'en_ligne' : 'stock';
-    // photos supprimées : nettoyage
     prev?.photos.filter((p) => !it.photos.includes(p)).forEach((p) => deletePhoto(p));
     const row = { ...it, status, priceHistory: history, title: it.title.trim(), updatedAt: new Date().toISOString() };
     upsert('items', row); setDirty(false);
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
-    if (go) navigate('/stock');
+    if (target) navigate(target);
     return true;
   };
   const del = async () => {
@@ -93,7 +92,7 @@ export default function ItemEditor({ id }: { id: string }) {
     <div className="space-y-5 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <button onClick={() => navigate('/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> Stock</button>
+          <button onClick={() => navigate(isNew ? '/' : '/stock')} className="text-[13px] font-semibold text-gris hover:text-encre flex items-center gap-1 mb-2"><ArrowLeft size={14} /> {isNew ? 'Tableau de bord' : 'Stock'}</button>
           <p className="surtitre num">{it.ref}{!isNew && ' · ' + STATUS_LABEL[it.status]}</p>
           <h1 className="titre-page mt-2">{isNew ? 'Nouvel article' : it.title || 'Sans titre'}</h1>
         </div>
@@ -142,8 +141,13 @@ export default function ItemEditor({ id }: { id: string }) {
             <Field label="Nom de l'article"><input className="champ" value={it.title} onChange={(e) => set('title', e.target.value)} placeholder="Ex. Veste en jean Trucker" data-testid="item-title" maxLength={90} /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Marque"><input className="champ" value={it.brand} onChange={(e) => set('brand', e.target.value)} data-testid="item-brand" /></Field>
-              <Field label="Taille"><input className="champ" value={it.size} onChange={(e) => set('size', e.target.value)} placeholder="M, 42, 8 ans…" /></Field>
-              <Field label="Public / Genre">
+              <Field label="Taille">
+                <select className="champ" value={it.size || ''} onChange={(e) => set('size', e.target.value)}>
+                  <option value="">Choisir la taille…</option>
+                  {SIZE_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((s) => <option key={s}>{s}</option>)}</optgroup>)}
+                </select>
+              </Field>
+              <Field label="Fille / Garçon / Genre">
                 <select className="champ" value={it.gender || ''} onChange={(e) => set('gender', e.target.value)}>
                   <option value="">—</option>{GENDERS.map((g) => <option key={g}>{g}</option>)}
                 </select>
@@ -169,7 +173,7 @@ export default function ItemEditor({ id }: { id: string }) {
           <section className="carte p-5 space-y-3">
             <h2 className="text-[16px] font-semibold">Prix et marge</h2>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Achat (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.buyPrice} onChange={(e) => set('buyPrice', e.target.value === '' ? 0 : +e.target.value)} data-testid="item-buy" /></Field>
+              <Field label="Achat (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.buyPrice} onChange={(e) => set('buyPrice', e.target.value === '' ? 0 : Number(e.target.value))} placeholder="0" data-testid="item-buy" /></Field>
               <Field label="Prix affiché (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.price || ''} onChange={(e) => set('price', +e.target.value)} data-testid="item-price" /></Field>
               <Field label="Plancher (€)"><input className="champ num" type="number" inputMode="decimal" min="0" step="0.5" value={it.floorPrice || ''} onChange={(e) => set('floorPrice', +e.target.value)} /></Field>
             </div>
@@ -239,15 +243,15 @@ export default function ItemEditor({ id }: { id: string }) {
       <div className="fixed bottom-0 inset-x-0 lg:left-[248px] z-20 border-t border-trait bg-papier/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-[1180px] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <p className="text-[13px] text-gris">{dirty ? 'Modifications non enregistrées' : isNew ? 'Nouvelle fiche' : 'À jour'}</p>
-          <div className="flex gap-2"><button className="btn-ligne" onClick={() => navigate('/stock')}>Annuler</button><button className="btn-encre" onClick={() => save()} data-testid="item-save">Enregistrer</button></div>
+          <div className="flex gap-2 flex-wrap justify-end">
+            <button className="btn-ligne" onClick={() => navigate(isNew ? '/' : '/stock')}>Annuler</button>
+            {isNew && <button className="btn-ligne" onClick={() => save('/article/nouveau')}>Enregistrer et nouvel article</button>}
+            <button className="btn-encre" onClick={() => save()} data-testid="item-save">Enregistrer</button>
+          </div>
         </div>
       </div>
       {selling && <SellModal item={getState().items.find((x) => x.id === it.id) || it} onClose={() => setSelling(false)} />}
-      <Modal open={!!qr} onClose={() => setQr('')} title="Étiquette de stock" footer={<button className="btn-encre" onClick={() => window.print()}>Imprimer</button>}>
-        <div className="flex items-center gap-4"><img src={qr} alt={`QR code ${it.ref}`} className="h-40 w-40" /><div><p className="font-display text-[28px] leading-none num">{it.ref}</p><p className="mt-2 font-medium">{it.title}</p><p className="text-gris">{[it.brand, it.size].filter(Boolean).join(' · ')}</p><p className="mt-2 text-[18px] font-semibold num">{eur(it.price)}</p>{it.location && <p className="text-[13px] text-gris">{it.location}</p>}</div></div>
-      </Modal>
+      {qr && <Modal title="Étiquette QR" onClose={() => setQr('')}><img src={qr} alt="QR code" className="mx-auto" /><p className="text-center text-[13px] text-gris mt-2">À coller sur l’article</p></Modal>}
     </div>
   );
 }
-
-

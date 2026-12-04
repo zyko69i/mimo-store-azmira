@@ -1,12 +1,13 @@
 import { Link, useLocation } from 'wouter';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { ArrowRight, TrendingDown, Truck, Upload, AlertTriangle } from 'lucide-react';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, PieChart, Pie, Cell, Legend } from 'recharts';
+import { ArrowRight, TrendingDown, Truck, Upload, AlertTriangle, TrendingUp } from 'lucide-react';
 import { useStore, upsert } from '../lib/store';
-import { eur, eur2, todayISO, daysBetween, saleProfit, shipDeadline, staleInfo, platformLabel, PLATFORMS, fdate, listedPlatforms } from '../lib/domain';
+import { eur, eur2, todayISO, daysBetween, saleProfit, shipDeadline, staleInfo, platformLabel, PLATFORMS, fdate, listedPlatforms, CATEGORY_GROUPS } from '../lib/domain';
 import { Stat, Photo, initials, useToast } from '../components/ui';
 
 const monthKey = (d: string) => d.slice(0, 7);
 const monthName = (k: string) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 export default function Dashboard() {
   const { items, sales, expenses, settings } = useStore((s) => s);
@@ -32,6 +33,54 @@ export default function Dashboard() {
     const ss = sales.filter((x) => monthKey(x.date) === m);
     return { mois: monthName(m), CA: Math.round(ss.reduce((a, x) => a + x.price, 0)), Bénéfice: Math.round(ss.reduce((a, x) => a + saleProfit(x), 0)) };
   });
+
+  // 30 derniers jours - ventes
+  const days30: { jour: string; CA: number; ventes: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = dayKey(d);
+    const daySales = sales.filter((s) => s.date.slice(0, 10) === key);
+    days30.push({
+      jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
+      CA: Math.round(daySales.reduce((a, x) => a + x.price, 0)),
+      ventes: daySales.length,
+    });
+  }
+
+  // Approximation évolution stock (nombre d'articles en stock à la fin de chaque jour)
+  const stockEvo: { jour: string; stock: number; valeur: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = dayKey(d);
+    const inStock = items.filter((it) => {
+      const created = it.createdAt.slice(0, 10);
+      if (created > key) return false;
+      const sold = sales.find((s) => s.itemId === it.id);
+      return !sold || sold.date.slice(0, 10) > key;
+    });
+    stockEvo.push({
+      jour: d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
+      stock: inStock.length,
+      valeur: Math.round(inStock.reduce((a, it) => a + it.price, 0)),
+    });
+  }
+
+  // Camembert catégories (groupes)
+  const catData = CATEGORY_GROUPS.map((g) => {
+    const count = live.filter((i) => g.items.includes(i.category)).length;
+    return { name: g.group === 'Mode' ? 'Vêtements' : g.group === 'Auto & moto' ? 'Véhicules' : g.group, value: count };
+  }).filter((d) => d.value > 0);
+
+  // Camembert Mode : Bébé / Enfant / Adulte
+  const modeLive = live.filter((i) => CATEGORY_GROUPS.find(g => g.group === 'Mode')?.items.includes(i.category));
+  const ageData = [
+    { name: 'Bébé', value: modeLive.filter(i => i.category === 'Bébé' || i.category === 'Puériculture').length },
+    { name: 'Enfant', value: modeLive.filter(i => i.category === 'Enfant').length },
+    { name: 'Adulte', value: modeLive.filter(i => !['Bébé', 'Enfant', 'Puériculture'].includes(i.category)).length },
+  ].filter(d => d.value > 0);
+
+  const COLORS = ['#1B1A17', '#A8875A', '#6B655C', '#C4A574', '#8B7355', '#4A453F', '#D4B896'];
+
   const byPlatform = PLATFORMS.map((p) => ({ p, ca: sales.filter((x) => x.platform === p.id).reduce((a, x) => a + x.price, 0), n: sales.filter((x) => x.platform === p.id).length })).filter((r) => r.n).sort((a, b) => b.ca - a.ca);
   const maxCa = Math.max(1, ...byPlatform.map((r) => r.ca));
   const stale = live.map((i) => ({ i, s: staleInfo(i, settings, today) })).filter((r) => r.s?.stale).sort((a, b) => (b.s!.days - a.s!.days));
@@ -64,6 +113,80 @@ export default function Dashboard() {
         <Stat label="Valeur du stock" value={eur(stockValue)} sub={`${live.length} articles · marge potentielle ${eur(stockValue - stockCost)}`} />
         <Stat label="À envoyer" value={toShip.length} sub={late.length ? `${late.length} en retard` : toShip[0] ? `Prochain avant le ${fdate(toShip[0].dl)}` : 'Rien en attente'} tone={late.length ? 'bad' : toShip.length ? 'warn' : 'ok'} />
       </section>
+
+      {/* Graphiques linéaires 30 jours */}
+      <div className="grid lg:grid-cols-2 gap-4">
+        <section className="carte p-5">
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Ventes sur 30 jours</h2></div>
+          <p className="text-[13px] text-gris mb-3">Chiffre d'affaires et nombre de ventes par jour</p>
+          <div className="h-[220px] -ml-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={days30}>
+                <CartesianGrid stroke="rgba(27,26,23,.06)" vertical={false} />
+                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={4} />
+                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#6B655C' }} width={40} tickFormatter={(v) => v + '€'} />
+                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#6B655C' }} width={30} />
+                <Tooltip formatter={(v: any, n: string) => n === 'CA' ? eur(+v) : v} contentStyle={{ borderRadius: 6, fontSize: 13 }} />
+                <Line yAxisId="left" type="monotone" dataKey="CA" stroke="#1B1A17" strokeWidth={2} dot={false} />
+                <Line yAxisId="right" type="monotone" dataKey="ventes" stroke="#A8875A" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="carte p-5">
+          <div className="flex items-center gap-2 mb-1"><TrendingUp size={18} /><h2 className="text-[16px] font-semibold">Évolution du stock (30 j)</h2></div>
+          <p className="text-[13px] text-gris mb-3">Nombre d'articles et valeur approximative</p>
+          <div className="h-[220px] -ml-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={stockEvo}>
+                <CartesianGrid stroke="rgba(27,26,23,.06)" vertical={false} />
+                <XAxis dataKey="jour" tick={{ fontSize: 11, fill: '#6B655C' }} interval={4} />
+                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#6B655C' }} width={36} />
+                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#6B655C' }} width={50} tickFormatter={(v) => (v/1000).toFixed(0) + 'k'} />
+                <Tooltip formatter={(v: any, n: string) => n === 'valeur' ? eur(+v) : v} contentStyle={{ borderRadius: 6, fontSize: 13 }} />
+                <Line yAxisId="left" type="monotone" dataKey="stock" stroke="#1B1A17" strokeWidth={2} dot={false} name="Articles" />
+                <Line yAxisId="right" type="monotone" dataKey="valeur" stroke="#A8875A" strokeWidth={2} dot={false} name="Valeur" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+
+      {/* Camemberts */}
+      <div className="grid lg:grid-cols-2 gap-4">
+        <section className="carte p-5">
+          <h2 className="text-[16px] font-semibold mb-3">Répartition du stock par catégorie</h2>
+          {catData.length ? (
+            <div className="h-[240px]">
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie data={catData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                    {catData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(v: any) => v + ' art.'} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <p className="text-gris text-[14px]">Pas encore assez de données.</p>}
+        </section>
+
+        <section className="carte p-5">
+          <h2 className="text-[16px] font-semibold mb-3">Vêtements par âge</h2>
+          {ageData.length ? (
+            <div className="h-[240px]">
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie data={ageData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                    {ageData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(v: any) => v + ' art.'} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <p className="text-gris text-[14px]">Aucun article mode pour le moment.</p>}
+        </section>
+      </div>
 
       <div className="grid lg:grid-cols-[1.6fr_1fr] gap-4">
         <section className="carte p-5">

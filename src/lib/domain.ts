@@ -16,7 +16,7 @@ export const STATUS_LABEL: Record<ItemStatus, string> = {
 
 export interface Item {
   id: string; ref: string; title: string; brand: string; category: string; size: string; condition: string;
-  color: string; material: string; details: string; description: string;
+  color: string; material: string; details: string; description: string; gender: string;
   buyPrice: number; price: number; floorPrice: number;
   buyDate: string; location: string; sku: string; weight: string;
   photos: string[];
@@ -67,6 +67,7 @@ export const CATEGORY_GROUPS: { group: string; items: string[] }[] = [
 ];
 export const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.items);
 export const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
+export const GENDERS = ['Fille', 'Garçon', 'Femme', 'Homme', 'Unisexe', 'Mixte'];
 
 // ---------- Utilitaires ----------
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -131,7 +132,7 @@ export function nextRef(items: Item[]) {
 export function blankItem(items: Item[], s: Settings): Item {
   const now = new Date().toISOString();
   return {
-    id: uid(), ref: nextRef(items), title: '', brand: '', category: '', size: '', condition: '', color: '', material: '', details: '', description: '',
+    id: uid(), ref: nextRef(items), title: '', brand: '', category: '', size: '', condition: '', color: '', material: '', details: '', description: '', gender: '',
     buyPrice: 0, price: 0, floorPrice: 0, buyDate: todayISO(), location: '', sku: '', weight: '', photos: [], status: 'stock',
     platforms: {}, priceHistory: [], views: 0, favorites: 0, createdAt: now, updatedAt: now,
   };

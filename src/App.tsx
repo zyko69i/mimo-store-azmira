@@ -7,6 +7,7 @@ import { useReady, useStore } from './lib/store';
 import Dashboard from './pages/Dashboard';
 import Stock from './pages/Stock';
 import ItemEditor from './pages/ItemEditor';
+import VehicleEditor from './pages/VehicleEditor';
 import Annonces from './pages/Annonces';
 import Ventes from './pages/Ventes';
 import Clients from './pages/Clients';
@@ -102,6 +103,7 @@ function Shell() {
         <Switch>
           <Route path="/dashboard" component={Dashboard} />
           <Route path="/stock" component={Stock} />
+          <Route path="/article/vehicule" component={VehicleEditor} />
           <Route path="/article/:id">{(p) => <ItemEditor id={p.id} />}</Route>
           <Route path="/annonces">{() => <Annonces />}</Route>
           <Route path="/annonces/:id">{(p) => <Annonces id={p.id} />}</Route>

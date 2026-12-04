@@ -16,10 +16,9 @@ export default function Welcome() {
     <div className="min-h-screen bg-[#faf6f1] flex flex-col items-center justify-center px-6 text-center">
       <div className={`transition-all duration-700 ${show ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
         <img
-          src="/logo-azmiri.png"
+          src="/logo-azmiri.svg"
           alt="AZMIRI"
           className="w-48 sm:w-56 mx-auto mb-8 drop-shadow-sm"
-          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
         />
         <h1 className="font-display text-[42px] sm:text-[52px] text-[#1a365d] leading-none tracking-tight">AZMIRI</h1>
         <div className="mt-3 flex items-center justify-center gap-3 text-[#a8875a]">

@@ -127,7 +127,8 @@ export const mergeLive = (id: string, row: LiveRow) =>
       if (!v) continue;
       const old = cur[p];
       if (old?.updatedAt && v.updatedAt && old.updatedAt > v.updatedAt) continue;
-      next[p] = v;
+      // Vues / favoris : gardés si la nouvelle mise à jour n'en apporte pas.
+      next[p] = { ...v, ...(!v.status && old?.status ? { status: old.status } : {}), ...(v.views === undefined && old?.views !== undefined ? { views: old.views } : {}), ...(v.likes === undefined && old?.likes !== undefined ? { likes: old.likes } : {}) };
     }
     const items = s.items.some((i) => i.id === id) ? s.items.map((i) => (i.id === id ? applyLiveToItem(i, next) : i)) : s.items;
     return { ...s, items, live: { ...(s.live || {}), [id]: next } };

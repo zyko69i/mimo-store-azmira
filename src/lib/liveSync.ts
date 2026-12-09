@@ -92,7 +92,7 @@ export function reconcileLive(items: Item[], live: Record<string, LiveRow> | und
     const cur: LiveRow = { ...(next[target] || {}) };
     for (const p of MARKETPLACE_IDS) {
       const v = row?.[p];
-      if (v && (!cur[p] || !newer(cur[p]!.updatedAt, v.updatedAt))) cur[p] = v;
+      if (v && (!cur[p] || !newer(cur[p]!.updatedAt, v.updatedAt))) cur[p] = { ...v, ...(!v.status && cur[p]?.status ? { status: cur[p]!.status } : {}), ...(v.views === undefined && cur[p]?.views !== undefined ? { views: cur[p]!.views } : {}), ...(v.likes === undefined && cur[p]?.likes !== undefined ? { likes: cur[p]!.likes } : {}) };
     }
     next[target] = cur;
   }

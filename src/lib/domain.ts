@@ -15,7 +15,7 @@ export const ACTIVE_MARKETPLACES = MARKETPLACES.filter((p) => p.id !== 'facebook
 export const STOCK_FILTER_PLATFORMS = PLATFORMS.filter((p) => p.id !== 'facebook');
 
 export type LiveStatus = 'online' | 'offline' | 'pending' | 'error';
-export type PlatformLive = { status: LiveStatus; url?: string; message?: string; updatedAt?: string };
+export type PlatformLive = { status: LiveStatus; url?: string; message?: string; updatedAt?: string; /** Vues / favoris (likes) de l'annonce sur cette plateforme. */ views?: number; likes?: number };
 export type LiveRow = Partial<Record<MarketplaceId, PlatformLive>>;
 export type Listing = { on: boolean; price?: number; url?: string; since?: string };
 export type ItemStatus = 'brouillon' | 'stock' | 'en_ligne' | 'reserve' | 'vendu';

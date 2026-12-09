@@ -278,11 +278,13 @@ export async function POST_STATUS(request) {
       return json(200, { ok: true, id, status: 'recu', updatedAt: row.updatedAt });
     }
     if (!isMarketplace(platform)) return json(400, { error: 'Plateforme inconnue.' });
-    if (!isStatus(status)) return json(400, { error: 'Statut inconnu. Pour accuser réception : { id, status: "recu" } sans plateforme.' });
+    if (!isStatus(status) && !(status === '' && (Number.isFinite(Number(body.views)) || Number.isFinite(Number(body.likes))) && body.views !== undefined || status === '' && body.likes !== undefined)) return json(400, { error: 'Statut inconnu. Pour accuser réception : { id, status: "recu" } sans plateforme.' });
     let url = clean(body.url, 500);
     if (url && !/^https:\/\//i.test(url)) return json(400, { error: 'Le lien doit commencer par https://.' });
     const message = clean(body.message, 400);
-    const row = await setPlatformStatus(id, platform, { status, url, message });
+    const num = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? undefined : Math.round(Number(v)));
+    const views = num(body.views); const likes = num(body.likes);
+    const row = await setPlatformStatus(id, platform, { status, url, message, ...(views !== undefined ? { views } : {}), ...(likes !== undefined ? { likes } : {}) });
     return json(200, { ok: true, id, platform, status: row[platform] });
   } catch (e) {
     return json(e.status || 500, { error: e.message || 'Mise à jour du statut impossible.' });

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, STOCK_FILTER_PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
-import { Photo, initials, PlatformLiveStatus, StatusBadge, AzmiriBadge, Empty, Segmented } from '../components/ui';
+import { Photo, initials, PlatformLiveStatus, PlatformStats, StatusBadge, AzmiriBadge, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
 type F = 'tous' | 'stock' | 'en_ligne' | 'vendu' | 'brouillon';
@@ -109,7 +109,8 @@ export default function Stock() {
                     <PlatformLiveStatus item={i} compact />
                     {i.status !== 'vendu' && <button className="text-[13px] font-semibold text-or-fonce hover:underline min-h-[32px]" onClick={() => setSelling(i)} data-testid={`sell-${i.id}`}>Vendu</button>}
                   </div>
-                  {since && i.status !== 'vendu' && <p className="text-[12px] text-gris num">En ligne depuis {daysBetween(since, today)} j · {i.views} vues</p>}
+                  {since && i.status !== 'vendu' && <p className="text-[12px] text-gris num">En ligne depuis {daysBetween(since, today)} j</p>}
+                  {i.status !== 'vendu' && <PlatformStats item={i} />}
                 </div>
               </li>
             );

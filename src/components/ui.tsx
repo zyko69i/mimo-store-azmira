@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback, InputHTMLAttributes } from 'react';
 import { X, ImageOff, Check, AlertTriangle, Info } from 'lucide-react';
 import { loadPhoto } from '../lib/store';
-import { Item, MARKETPLACES, ACTIVE_MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
+import { type MarketplaceId, Item, MARKETPLACES, ACTIVE_MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
 import { useBordyStatus } from '../lib/bordyStatus';
 
 export function Photo({ id, alt, className = '', fallback }: { id?: string; alt: string; className?: string; fallback?: string }) {
@@ -170,6 +170,20 @@ export function AzmiriBadge({ item, withTime = false, testId }: { item: Item; wi
     : b.status === 'received' ? `AZMIRI a bien reçu${time}`
     : 'Envoi à AZMIRI échoué';
   return <span className={cls} data-testid={testId} title={b.status === 'error' ? (b.error || label) : label}>{label}</span>;
+}
+
+/** Vues et favoris (likes) par plateforme, relevés par AZMIRI : « VI 12 vues · 3 ♥ / LB 5 vues ». Rien si aucun relevé. */
+export function PlatformStats({ item }: { item: Item }) {
+  const { statuses } = useBordyStatus();
+  const row = statuses[item.id] || {};
+  const parts = (['vinted', 'leboncoin'] as MarketplaceId[]).map((p) => {
+    const e = row[p];
+    if (!e || (e.views === undefined && e.likes === undefined)) return '';
+    const bits = [e.views !== undefined ? `${e.views} vue${e.views > 1 ? 's' : ''}` : '', e.likes !== undefined ? `${e.likes} ♥` : ''].filter(Boolean);
+    return `${PLATFORMS.find((x) => x.id === p)?.short} ${bits.join(' · ')}`;
+  }).filter(Boolean);
+  if (!parts.length) return null;
+  return <p className="text-[12px] text-gris num leading-snug" aria-label="Vues et favoris">{parts.join(' / ')}</p>;
 }
 
 export const StatusBadge = ({ s }: { s: ItemStatus }) => <span className={`pastille ${STATUS_STYLE[s]}`}>{STATUS_LABEL[s]}</span>;

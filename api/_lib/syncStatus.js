@@ -91,12 +91,14 @@ function publicItem(row) {
   if (!row || typeof row !== 'object') return out;
   for (const p of PLATFORMS) {
     const s = row[p];
-    if (!s || !isStatus(s.status)) continue;
+    if (!s || (!isStatus(s.status) && !Number.isFinite(s.views) && !Number.isFinite(s.likes))) continue;
     out[p] = {
       status: s.status,
       url: s.url || '',
       message: s.message || '',
       updatedAt: s.updatedAt || '',
+      ...(Number.isFinite(s.views) ? { views: s.views } : {}),
+      ...(Number.isFinite(s.likes) ? { likes: s.likes } : {}),
     };
   }
   return out;
@@ -131,10 +133,12 @@ export async function setPlatformStatus(id, platform, patch) {
     if (!store.items[id]) store.items[id] = {};
     const prev = store.items[id][platform] || {};
     const next = {
-      status: patch.status,
+      status: patch.status || prev.status || '',
       url: patch.url !== undefined ? patch.url : (patch.status === 'offline' ? '' : (prev.url || '')),
       message: patch.message !== undefined ? patch.message : (prev.message || ''),
       updatedAt: new Date().toISOString(),
+      ...(Number.isFinite(patch.views) ? { views: patch.views } : Number.isFinite(prev.views) ? { views: prev.views } : {}),
+      ...(Number.isFinite(patch.likes) ? { likes: patch.likes } : Number.isFinite(prev.likes) ? { likes: prev.likes } : {}),
     };
     store.items[id][platform] = next;
     await writeStore(store);

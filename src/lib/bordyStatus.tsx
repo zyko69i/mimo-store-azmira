@@ -11,7 +11,7 @@ import { findItemId } from './liveSync';
 function resolveItemId(raw: string) {
   return findItemId(getState().items, raw) || raw;
 }
-import { startBordyOutbox } from './bordySend';
+import { startBordyOutbox, markAzmiriReceived } from './bordySend';
 import { pullBordyImports } from './bordyImport';
 import { pullBordySales } from './bordySales';
 import { maybeAutoBackup, refreshDriveState } from './autoBackup';
@@ -33,15 +33,22 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
     if (user.role === 'admin') await pullBordySales().catch(() => 0);
     try {
       await storeReady;
-      const data = await api<{ items?: StatusMap }>('/api/bordy/status');
-      const entries: { id: string; platform: string; updatedAt: string }[] = [];
+      const data = await api<{ items?: StatusMap; acks?: Record<string, { status?: string; updatedAt?: string }> }>('/api/bordy/status');
+      const entries: { id: string; platform?: string; updatedAt: string; reception?: boolean }[] = [];
       for (const [id, row] of Object.entries(data.items || {})) {
-        // Bordy peut désigner la fiche par son id, sa référence (MS-0001), son SKU ou son externalKey (vinted:123), sans tenir compte de la casse.
+        // AZMIRI peut désigner la fiche par son id, sa référence (MS-0001), son SKU ou son externalKey (vinted:123), sans tenir compte de la casse.
         const target = resolveItemId(id);
         // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard (rien d'orphelin en local).
         if (!getState().items.some((i) => i.id === target)) continue;
-        mergeLive(target, row);
+        if (row && Object.keys(row).length) mergeLive(target, row);
         for (const [platform, v] of Object.entries(row || {})) if (v?.updatedAt) entries.push({ id, platform, updatedAt: v.updatedAt });
+      }
+      for (const [id, ack] of Object.entries(data.acks || {})) {
+        if (!ack?.updatedAt) continue;
+        const target = resolveItemId(id);
+        if (!getState().items.some((i) => i.id === target)) continue;
+        if (markAzmiriReceived(target) !== 'applied') continue;
+        entries.push({ id, updatedAt: ack.updatedAt, reception: true });
       }
       // Statuts déjà sur l'appareil mais rangés sous une autre clé (reçus avant l'import) : rattachés à leur fiche.
       reconcileLiveNow();

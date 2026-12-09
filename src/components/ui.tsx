@@ -160,6 +160,18 @@ export function PlatformLiveStatus({ item, compact = false }: { item: Item; comp
 }
 
 
+export function AzmiriBadge({ item, withTime = false, testId }: { item: Item; withTime?: boolean; testId?: string }) {
+  const b = item.bordy;
+  if (!b?.status) return null;
+  const time = withTime && b.at ? ' · ' + new Date(b.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const cls = b.status === 'received' ? 'pastille bg-sauge text-white' : b.status === 'error' ? 'pastille bg-terre text-white' : 'pastille bg-or-clair text-or-fonce';
+  const label = b.status === 'sending' ? 'Envoi à AZMIRI…'
+    : b.status === 'sent' ? `Message envoyé à AZMIRI${time}`
+    : b.status === 'received' ? `AZMIRI a bien reçu${time}`
+    : 'Envoi à AZMIRI échoué';
+  return <span className={cls} data-testid={testId} title={b.status === 'error' ? (b.error || label) : label}>{label}</span>;
+}
+
 export const StatusBadge = ({ s }: { s: ItemStatus }) => <span className={`pastille ${STATUS_STYLE[s]}`}>{STATUS_LABEL[s]}</span>;
 
 export function Empty({ title, text, action }: { title: string; text: string; action?: ReactNode }) {

@@ -76,8 +76,8 @@ function Brand() {
 function BordyToasts() {
   const toast = useToast();
   useEffect(() => onBordyEvent((m) => toast(m.text, m.kind === 'error' ? 'warn' : undefined)), [toast]);
-  useEffect(() => onBordySales(({ sales, restored }) => toast([sales ? `${sales} vente${sales > 1 ? 's' : ''} ajoutée${sales > 1 ? 's' : ''} par Bordy` : '', restored ? `${restored} article${restored > 1 ? 's' : ''} remis à vendre` : ''].filter(Boolean).join(' · '))), [toast]);
-  useEffect(() => onBordyImport((n) => toast(`${n} ${n > 1 ? 'articles importés' : 'article importé'} par Bordy`)), [toast]);
+  useEffect(() => onBordySales(({ sales, restored }) => toast([sales ? `${sales} vente${sales > 1 ? 's' : ''} ajoutée${sales > 1 ? 's' : ''} par AZMIRI` : '', restored ? `${restored} article${restored > 1 ? 's' : ''} remis à vendre` : ''].filter(Boolean).join(' · '))), [toast]);
+  useEffect(() => onBordyImport((n) => toast(`${n} ${n > 1 ? 'articles importés' : 'article importé'} par AZMIRI`)), [toast]);
   useEffect(() => { void migrateServerDataToDevice().then((r) => { if (r?.imported) toast(`${r.imported} article(s) récupéré(s) du serveur et enregistré(s) sur cet appareil.`); }); }, []);
   return null;
 }

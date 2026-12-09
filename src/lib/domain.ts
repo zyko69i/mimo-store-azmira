@@ -35,11 +35,14 @@ export interface Item {
   marketplaces?: MarketplaceId[];
   /** Annonce importée par Bordy : clé de la plateforme d'origine (ex. « vinted:123 »). */
   externalKey?: string;
-  /** Origine de la fiche, ex. « Import Bordy ». */
+  /** Origine de la fiche, ex. « Import Bordy » (affiché « AZMIRI », la valeur stockée ne change pas). */
   source?: string;
   /** Version du dernier import appliqué (évite de réappliquer le même dépôt). */
   importVersion?: string;
 }
+
+/** Libellé affiché : « Bordy » déjà enregistré sur l’appareil se lit « AZMIRI ». */
+export const sourceLabel = (source?: string) => (source || '').replace(/Bordy/g, 'AZMIRI');
 
 export function selectedMarketplaces(item: Pick<Item, 'marketplaces' | 'platforms'>): MarketplaceId[] {
   const raw = Array.isArray(item.marketplaces)

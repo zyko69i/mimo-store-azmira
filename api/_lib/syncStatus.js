@@ -7,11 +7,19 @@ const FILE = 'status.json';
 const ACCESS = 'private';
 const PLATFORMS = ['vinted', 'leboncoin', 'facebook'];
 const STATUSES = ['online', 'offline', 'pending', 'error'];
+const RECEPTION = '_reception';
 
 const configured = () => blobConfigured();
 
 let cache = { at: 0, store: null };
+let memory = null;
 let writeQueue = Promise.resolve();
+
+/** Stockage en mémoire, uniquement pour les tests (aucun appel réseau). */
+export function useMemoryStore() {
+  memory = emptyStore();
+  cache = { at: Date.now(), store: memory };
+}
 
 const emptyStore = () => ({ items: {} });
 
@@ -21,6 +29,12 @@ export function isMarketplace(id) {
 
 export function isStatus(s) {
   return STATUSES.includes(String(s || ''));
+}
+
+/** Accusé de réception de la fiche (pas un statut de plateforme). */
+export function isReceptionStatus(s) {
+  const v = String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return v === 'recu' || v === 'received';
 }
 
 export function normalizePlatforms(list) {
@@ -36,6 +50,7 @@ export function normalizePlatforms(list) {
 }
 
 async function readStore() {
+  if (memory) return memory;
   if (cache.store && Date.now() - cache.at < 2000) return cache.store;
   if (!configured()) throw Object.assign(new Error('Stockage des statuts indisponible (Vercel Blob).'), { status: 503 });
   try {
@@ -56,6 +71,7 @@ async function readStore() {
 }
 
 async function writeStore(store) {
+  if (memory) { memory = store; cache = { at: Date.now(), store }; return; }
   if (!configured()) throw Object.assign(new Error('Stockage des statuts indisponible (Vercel Blob).'), { status: 503 });
   await put(ROOT + FILE, JSON.stringify(store), {
     access: ACCESS, addRandomSuffix: false, allowOverwrite: true,
@@ -89,8 +105,24 @@ function publicItem(row) {
 export async function getAllStatuses() {
   const store = await readStore();
   const items = {};
-  for (const [id, row] of Object.entries(store.items || {})) items[id] = publicItem(row);
-  return { items };
+  const acks = {};
+  for (const [id, row] of Object.entries(store.items || {})) {
+    items[id] = publicItem(row);
+    const ack = row?.[RECEPTION];
+    if (ack?.status === 'recu' && ack.updatedAt) acks[id] = { status: 'recu', updatedAt: ack.updatedAt };
+  }
+  return { items, acks };
+}
+
+export async function setReception(id) {
+  return locked(async () => {
+    const store = await readStore();
+    if (!store.items[id]) store.items[id] = {};
+    const row = { status: 'recu', updatedAt: new Date().toISOString() };
+    store.items[id][RECEPTION] = row;
+    await writeStore(store);
+    return row;
+  });
 }
 
 export async function setPlatformStatus(id, platform, patch) {
@@ -114,10 +146,12 @@ export async function ackStatuses(entries) {
   return locked(async () => {
     const store = await readStore();
     let removed = 0;
-    for (const { id, platform, updatedAt } of entries) {
+    for (const { id, platform, updatedAt, reception } of entries) {
       const row = store.items[id];
-      if (!row || !row[platform] || row[platform].updatedAt !== updatedAt) continue;
-      delete row[platform]; removed++;
+      if (!row) continue;
+      const key = reception ? RECEPTION : platform;
+      if (!key || !row[key] || row[key].updatedAt !== updatedAt) continue;
+      delete row[key]; removed++;
       if (!Object.keys(row).length) delete store.items[id];
     }
     if (removed) await writeStore(store);

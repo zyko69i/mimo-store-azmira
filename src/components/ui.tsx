@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback, InputHTMLAttributes } from 'react';
 import { X, ImageOff, Check, AlertTriangle, Info } from 'lucide-react';
 import { loadPhoto } from '../lib/store';
-import { Item, MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
+import { Item, MARKETPLACES, ACTIVE_MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
 import { useBordyStatus } from '../lib/bordyStatus';
 
 export function Photo({ id, alt, className = '', fallback }: { id?: string; alt: string; className?: string; fallback?: string }) {
@@ -128,7 +128,7 @@ export function PlatformLiveStatus({ item, compact = false }: { item: Item; comp
   const selected = selectedMarketplaces(item);
   const row = statuses[item.id] || {};
   const sent = item.bordy?.status === 'received' || item.bordy?.status === 'sending' || item.bordy?.status === 'sent';
-  const shown = MARKETPLACES.filter((p) => {
+  const shown = ACTIVE_MARKETPLACES.filter((p) => {
     const st = row[p.id]?.status;
     if (selected.includes(p.id)) return true;
     return !!st && st !== 'offline';

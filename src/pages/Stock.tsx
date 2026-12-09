@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
+import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, STOCK_FILTER_PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
 import { Photo, initials, PlatformLiveStatus, StatusBadge, AzmiriBadge, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
@@ -57,7 +57,7 @@ export default function Stock() {
             <input className="champ pl-9" type="search" placeholder="Référence, SKU, marque, taille, emplacement…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="stock-search" />
           </label>
           <select className="champ" aria-label="Plateforme" value={plat} onChange={(e) => setPlat(e.target.value)} data-testid="stock-platform">
-            <option value="">Toutes plateformes</option>{PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}<option value="aucune">Publié nulle part</option>
+            <option value="">Toutes plateformes</option>{STOCK_FILTER_PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}<option value="aucune">Publié nulle part</option>
           </select>
           <select className="champ" aria-label="Catégorie" value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">Toutes catégories</option>

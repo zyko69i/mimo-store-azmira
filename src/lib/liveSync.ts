@@ -79,7 +79,14 @@ export function reconcileLive(items: Item[], live: Record<string, LiveRow> | und
   const next: Record<string, LiveRow> = {};
   let liveChanged = false;
   for (const [key, row] of Object.entries(src)) {
-    const target = items.some((i) => i.id === key) ? key : findItemId(items, key);
+    let target: string | undefined = items.some((i) => i.id === key) ? key : undefined;
+    // Liens d'annonce contenus dans le statut : repère le plus sûr, même si la clé est l'id d'un autre fichier.
+    if (!target) for (const p of MARKETPLACE_IDS) {
+      const u = row?.[p]?.url;
+      const hit = u ? findItemByListing(items, p, u) : undefined;
+      if (hit) { target = hit; break; }
+    }
+    if (!target) target = findItemId(items, key);
     if (!target) { next[key] = row; continue; }
     if (target !== key) liveChanged = true;
     const cur: LiveRow = { ...(next[target] || {}) };

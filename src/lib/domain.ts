@@ -10,6 +10,9 @@ export const platformLabel = (id?: string) => PLATFORMS.find((p) => p.id === id)
 export const MARKETPLACE_IDS = ['vinted', 'leboncoin', 'facebook'] as const;
 export type MarketplaceId = typeof MARKETPLACE_IDS[number];
 export const MARKETPLACES = PLATFORMS.filter((p): p is typeof PLATFORMS[number] & { id: MarketplaceId } => p.id !== 'vitrine');
+/** Plateformes encore utilisées (Facebook Marketplace abandonné le 04/12) : affichage des cartes et filtres du Stock. */
+export const ACTIVE_MARKETPLACES = MARKETPLACES.filter((p) => p.id !== 'facebook');
+export const STOCK_FILTER_PLATFORMS = PLATFORMS.filter((p) => p.id !== 'facebook');
 
 export type LiveStatus = 'online' | 'offline' | 'pending' | 'error';
 export type PlatformLive = { status: LiveStatus; url?: string; message?: string; updatedAt?: string };

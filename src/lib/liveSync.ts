@@ -41,12 +41,30 @@ export function applyLiveToItem(item: Item, row: LiveRow | undefined): Item {
   return { ...item, platforms, ...(marketplaces ? { marketplaces } : {}), status };
 }
 
-/** Trouve la fiche désignée par id, référence (MS-0001), SKU ou externalKey (vinted:123), sans casse. */
-export function findItemId(items: Pick<Item, 'id' | 'ref' | 'sku' | 'externalKey'>[], raw: string): string | undefined {
+/** Numéro d'annonce contenu dans un lien Vinted (/items/123-titre), Leboncoin (/ad/categorie/123) ou Facebook (/item/123). */
+export function listingId(url?: string): string {
+  const m = /\/items\/(\d+)|\/ad\/[^/?#]+\/(\d+)|\/item\/(\d+)|\/(\d{8,})(?:\.htm)?(?:[/?#]|$)/i.exec(String(url || ''));
+  return m ? (m[1] || m[2] || m[3] || m[4] || '') : '';
+}
+
+/** Fiche dont l'annonce (lien Vinted/Leboncoin/Facebook) porte ce numéro : fonctionne quel que soit le fichier importé. */
+export function findItemByListing(items: Pick<Item, 'id' | 'platforms'>[], platform: string, url?: string, rawId?: string): string | undefined {
+  const lid = rawId || listingId(url);
+  if (!lid) return undefined;
+  const hit = items.find((i) => listingId((i.platforms as any)?.[platform]?.url) === lid);
+  return hit?.id;
+}
+
+/** Trouve la fiche désignée par id, référence (MS-0001), SKU, externalKey (vinted:123) ou numéro d'annonce, sans casse. */
+export function findItemId(items: Pick<Item, 'id' | 'ref' | 'sku' | 'externalKey' | 'platforms'>[], raw: string): string | undefined {
   if (items.some((i) => i.id === raw)) return raw;
   const k = String(raw || '').trim().toLowerCase();
   if (!k) return undefined;
-  return items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k || (i.externalKey || '').toLowerCase() === k)?.id;
+  const direct = items.find((i) => i.id.toLowerCase() === k || (i.ref || '').toLowerCase() === k || (i.sku || '').toLowerCase() === k || (i.externalKey || '').toLowerCase() === k)?.id;
+  if (direct) return direct;
+  // « vinted:123 », « leboncoin:123 » : retrouvé par le lien de l'annonce même sans externalKey.
+  const m = /^(vinted|leboncoin|facebook):(\d+)$/.exec(k);
+  return m ? findItemByListing(items, m[1], undefined, m[2]) : undefined;
 }
 
 const newer = (a?: string, b?: string) => !!a && (!b || a > b);

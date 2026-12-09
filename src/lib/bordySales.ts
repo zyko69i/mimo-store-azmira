@@ -19,7 +19,9 @@ const listeners = new Set<(n: { sales: number; restored: number }) => void>();
 export const onBordySales = (fn: (n: { sales: number; restored: number }) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 
 const findItem = (items: Item[], keys: string[]) => {
-  for (const k of keys) { const id = k && findItemId(items, k); if (id) return id; }
+  // Les clés « vinted:123 » / « leboncoin:123 » (numéro d'annonce) passent avant la référence MS-xxxx, qui peut différer d'un fichier importé à l'autre.
+  const ordered = [...keys].sort((a, b) => Number(/^(vinted|leboncoin|facebook):\d+$/i.test(b || '')) - Number(/^(vinted|leboncoin|facebook):\d+$/i.test(a || '')));
+  for (const k of ordered) { const id = k && findItemId(items, k); if (id) return id; }
   return undefined;
 };
 

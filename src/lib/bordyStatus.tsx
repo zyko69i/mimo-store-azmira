@@ -6,10 +6,18 @@ import { MarketplaceId, MARKETPLACE_IDS, LiveRow, PlatformLive, LiveStatus } fro
 import { api } from './listing';
 import { useAuth } from './auth';
 import { useStore, mergeLive, flushNow, getState, storeReady, reconcileLiveNow } from './store';
-import { findItemId } from './liveSync';
+import { findItemId, findItemByListing } from './liveSync';
 
-function resolveItemId(raw: string) {
-  return findItemId(getState().items, raw) || raw;
+function resolveItemId(raw: string, row?: LiveRow) {
+  const items = getState().items;
+  if (items.some((i) => i.id === raw)) return raw;
+  // Le lien de l'annonce est le repère le plus sûr : les références (MS-0072) peuvent différer d'un fichier importé à l'autre.
+  for (const p of MARKETPLACE_IDS) {
+    const st = row?.[p];
+    const hit = st?.url ? findItemByListing(items, p, st.url) : undefined;
+    if (hit) return hit;
+  }
+  return findItemId(items, raw) || raw;
 }
 import { startBordyOutbox, markAzmiriReceived } from './bordySend';
 import { pullBordyImports } from './bordyImport';
@@ -37,7 +45,7 @@ export function BordyStatusProvider({ children }: { children: ReactNode }) {
       const entries: { id: string; platform?: string; updatedAt: string; reception?: boolean }[] = [];
       for (const [id, row] of Object.entries(data.items || {})) {
         // AZMIRI peut désigner la fiche par son id, sa référence (MS-0001), son SKU ou son externalKey (vinted:123), sans tenir compte de la casse.
-        const target = resolveItemId(id);
+        const target = resolveItemId(id, row);
         // Fiche pas (encore) sur cet appareil : on garde le statut sur le serveur pour plus tard (rien d'orphelin en local).
         if (!getState().items.some((i) => i.id === target)) continue;
         if (row && Object.keys(row).length) mergeLive(target, row);

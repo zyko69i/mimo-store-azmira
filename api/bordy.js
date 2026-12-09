@@ -4,10 +4,12 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { put, get, list, del, blobConfigured } from './_lib/blob.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { json, readJson, clean, rateLimited } from './_lib/http.js';
-import { getAllStatuses, setPlatformStatus, deleteStatus, ackStatuses, isMarketplace, isStatus, normalizePlatforms } from './_lib/syncStatus.js';
+import { getAllStatuses, setPlatformStatus, setReception, deleteStatus, ackStatuses, isMarketplace, isStatus, isReceptionStatus, normalizePlatforms } from './_lib/syncStatus.js';
 
-const WEBHOOK = (process.env.BORDY_WEBHOOK_URL || 'https://api2.cursor.sh/automations/webhook/e6b83812-0d55-5b46-ae7a-10f902d71082').trim();
-const secret = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim();
+const DEFAULT_WEBHOOK = 'https://api2.cursor.sh/automations/webhook/e6b83812-0d55-5b46-ae7a-10f902d71082';
+// Connexion AZMIRI dédiée si les variables sont posées, sinon la config Render déjà en place (BORDY_*).
+const webhookUrl = () => (process.env.AZMIRI_WEBHOOK_URL || process.env.BORDY_WEBHOOK_URL || DEFAULT_WEBHOOK).trim();
+const secret = () => (process.env.AZMIRI_WEBHOOK_SECRET || process.env.BORDY_WEBHOOK_SECRET || '').trim();
 const configuredBlob = () => blobConfigured();
 
 function asJpegBuffer(data) {
@@ -30,8 +32,8 @@ function publicOrigin(request) {
 async function publicPhotoUrl(request, itemId, index, data) {
   const raw = String(data || '');
   if (/^https:\/\//i.test(raw)) return raw.slice(0, 2000);
-  if (!configuredBlob()) throw Object.assign(new Error('Stockage Blob indisponible pour envoyer les photos à Bordy.'), { status: 503 });
-  if (!secret()) throw Object.assign(new Error('BORDY_WEBHOOK_SECRET n’est pas configuré.'), { status: 503 });
+  if (!configuredBlob()) throw Object.assign(new Error('Stockage indisponible pour envoyer les photos à AZMIRI.'), { status: 503 });
+  if (!secret()) throw Object.assign(new Error('Le secret du webhook AZMIRI n’est pas configuré.'), { status: 503 });
   const buf = asJpegBuffer(raw);
   if (!buf || buf.length > 1_800_000) throw Object.assign(new Error('Photo trop lourde.'), { status: 413 });
   const safeId = String(itemId || 'fiche').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'fiche';
@@ -72,7 +74,7 @@ async function postOnce(rawBody, key) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20_000);
   try {
-    return await fetch(WEBHOOK, {
+    return await fetch(webhookUrl(), {
       method: 'POST',
       // Même signature (t=<secondes>,v1=<HMAC-SHA256 de "t.corps">) sous les deux noms d'en-tête :
       // X-Azmira-Signature est celui que vérifie la routine de publication.
@@ -86,7 +88,7 @@ async function postOnce(rawBody, key) {
 // Envoi signé au webhook de Bordy, avec 2 nouveaux essais si le réseau ou le webhook flanche.
 async function signAndPost(payload) {
   const key = secret();
-  if (!key) throw Object.assign(new Error('BORDY_WEBHOOK_SECRET n’est pas configuré.'), { status: 503 });
+  if (!key) throw Object.assign(new Error('Le secret du webhook AZMIRI n’est pas configuré.'), { status: 503 });
   const rawBody = JSON.stringify(payload);
   let last = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -98,10 +100,10 @@ async function signAndPost(payload) {
         try { runId = String(JSON.parse(text)?.runUuid || ''); } catch { /* corps non JSON */ }
         return { status: r.status, runId, attempt };
       }
-      last = Object.assign(new Error(`Bordy n’a pas confirmé la réception (${r.status}).`), { status: 502, webhookStatus: r.status, detail: text.slice(0, 200) });
+      last = Object.assign(new Error(`AZMIRI n’a pas accepté le message (${r.status}). Réessaie dans un moment.`), { status: 502, webhookStatus: r.status, detail: text.slice(0, 180) });
       if (r.status < 500 && r.status !== 429) break;
     } catch (e) {
-      last = Object.assign(new Error(e?.name === 'AbortError' ? 'Le webhook de Bordy ne répond pas (délai dépassé).' : 'Webhook de Bordy injoignable.'), { status: 502, webhookStatus: 0 });
+      last = Object.assign(new Error(e?.name === 'AbortError' ? 'AZMIRI ne répond pas (délai dépassé). Réessaie dans un moment.' : 'AZMIRI est injoignable. Réessaie dans un moment.'), { status: 502, webhookStatus: 0 });
     }
     if (attempt < 3) await new Promise((res) => setTimeout(res, 1500 * attempt));
   }
@@ -141,7 +143,10 @@ export async function POST_PHOTO(request) {
 }
 
 export async function POST(request) {
-  if (rateLimited(request, 40)) return json(429, { error: 'Trop d’envois, patiente une minute.' });
+  if (rateLimited(request, 40)) {
+    console.warn('[azmiri] envoi résultat=refusé status=429 raison=trop d’envois');
+    return json(429, { error: 'Trop d’envois, patiente une minute.' });
+  }
   const started = Date.now();
   let logEvent = '?', logId = '';
   try {
@@ -149,17 +154,21 @@ export async function POST(request) {
     const event = clean(body.event, 40);
     logEvent = event;
     if (!['fiche.created', 'fiche.updated', 'test'].includes(event)) {
+      console.warn(`[azmiri] envoi événement=${event || '-'} résultat=rejeté status=400 raison=événement inconnu`);
       return json(400, { error: 'Événement inconnu.' });
     }
     const id = clean(body.id, 40);
     logId = id;
     const title = clean(body.title, 120);
-    if (event !== 'test' && (!id || !title)) return json(400, { error: 'Fiche incomplète (id et titre requis).' });
+    if (event !== 'test' && (!id || !title)) {
+      console.warn(`[azmiri] envoi ${event} id=${id || '-'} résultat=rejeté status=400 raison=fiche incomplète`);
+      return json(400, { error: 'Fiche incomplète (id et titre requis).' });
+    }
 
-    // Aucune plateforme cochée : rien à publier, on ne réveille pas la routine (la fiche est renvoyée dès qu'un site est coché).
+    // Aucune plateforme cochée : on ne réveille pas AZMIRI, et on ne répond pas « reçu ».
     if (event !== 'test' && normalizePlatforms(body.platforms).length === 0) {
-      console.log(`[bordy] ${event} id=${id} ignorée (aucune plateforme cochée)`);
-      return json(200, { ok: true, received: false, skipped: 'aucune-plateforme', photos: [] });
+      console.log(`[azmiri] envoi ${event} id=${id} résultat=ignoré raison=aucune-plateforme`);
+      return json(422, { ok: false, received: false, forwarded: false, skipped: 'aucune-plateforme', error: 'Coche au moins une plateforme (Vinted, Leboncoin ou Facebook).' });
     }
 
     const incoming = Array.isArray(body.photos) ? body.photos.slice(0, 6) : [];
@@ -197,12 +206,12 @@ export async function POST(request) {
       source: clean(body.source, 40),
     };
     const sent = await signAndPost(payload);
-    console.log(`[bordy] ${event} id=${payload.id} platforms=${payload.platforms.join(',') || '-'} photos=${photos.length} webhook=${sent.status} essai=${sent.attempt} run=${sent.runId || '-'} ${Date.now() - started}ms`);
+    console.log(`[azmiri] envoi ${event} id=${payload.id} résultat=transmis webhook=${sent.status} essai=${sent.attempt} photos=${photos.length} plateformes=${payload.platforms.join(',') || '-'} run=${sent.runId || '-'} ${Date.now() - started}ms`);
     void cleanupOldPhotos();
-    return json(200, { ok: true, received: true, photos, runId: sent.runId, webhookStatus: sent.status });
+    return json(200, { ok: true, received: true, forwarded: true, photos, runId: sent.runId, webhookStatus: sent.status });
   } catch (e) {
-    console.warn(`[bordy] ÉCHEC ${logEvent} id=${logId || '-'} status=${e.status || 500} webhook=${e.webhookStatus ?? '-'} ${e.message}${e.detail ? ' | ' + e.detail : ''} ${Date.now() - started}ms`);
-    return json(e.status || 500, { error: e.message || 'Envoi à Bordy impossible.' });
+    console.warn(`[azmiri] envoi ${logEvent} id=${logId || '-'} résultat=échec status=${e.status || 500} webhook=${e.webhookStatus ?? '-'} ${e.message}${e.detail ? ' | ' + String(e.detail).slice(0, 180) : ''} ${Date.now() - started}ms`);
+    return json(e.status || 500, { error: e.message || 'Envoi à AZMIRI impossible. Réessaie dans un moment.' });
   }
 }
 
@@ -214,13 +223,14 @@ function safeEqual(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
-function bearerOk(request) {
+function bearerCheck(request) {
   const token = callbackToken();
-  if (!token) return false;
+  if (!token) return { ok: false, reason: 'jeton non configuré' };
   const h = request.headers.get('authorization') || '';
   const m = h.match(/^Bearer\s+(\S+)$/i);
-  if (!m) return false;
-  return safeEqual(m[1], token);
+  if (!m) return { ok: false, reason: 'jeton absent' };
+  if (!safeEqual(m[1], token)) return { ok: false, reason: 'jeton invalide' };
+  return { ok: true, reason: '' };
 }
 
 export async function GET_STATUS(request) {
@@ -236,8 +246,11 @@ export async function POST_ACK(request) {
   try {
     const body = await readJson(request, 200_000);
     const entries = (Array.isArray(body.entries) ? body.entries : []).slice(0, 500).map((e) => ({
-      id: clean(e?.id, 40), platform: clean(e?.platform, 20).toLowerCase(), updatedAt: clean(e?.updatedAt, 40),
-    })).filter((e) => e.id && isMarketplace(e.platform) && e.updatedAt);
+      id: clean(e?.id, 40),
+      platform: clean(e?.platform, 20).toLowerCase(),
+      updatedAt: clean(e?.updatedAt, 40),
+      reception: e?.reception === true,
+    })).filter((e) => e.id && e.updatedAt && (e.reception || isMarketplace(e.platform)));
     const removed = entries.length ? await ackStatuses(entries) : 0;
     return json(200, { ok: true, removed });
   } catch (e) {
@@ -246,16 +259,26 @@ export async function POST_ACK(request) {
 }
 
 export async function POST_STATUS(request) {
-  if (!bearerOk(request)) return json(401, { error: 'Jeton invalide.' });
+  const auth = bearerCheck(request);
+  if (!auth.ok) {
+    console.warn(`[azmiri] statut résultat=refusé status=401 raison=${auth.reason}`);
+    return json(401, { error: 'Jeton invalide.' });
+  }
   if (rateLimited(request, 60)) return json(429, { error: 'Trop de mises à jour, patiente une minute.' });
   try {
     const body = await readJson(request);
     const id = clean(body.id, 40);
     const platform = clean(body.platform, 20).toLowerCase();
-    const status = clean(body.status, 20).toLowerCase();
+    const status = clean(body.status, 40).toLowerCase();
     if (!id) return json(400, { error: 'Identifiant de fiche requis.' });
+    // Accusé de réception de la fiche (sans plateforme). Les statuts de publication restent inchangés.
+    if (!platform && isReceptionStatus(status)) {
+      const row = await setReception(id);
+      console.log(`[azmiri] accusé id=${id} résultat=recu`);
+      return json(200, { ok: true, id, status: 'recu', updatedAt: row.updatedAt });
+    }
     if (!isMarketplace(platform)) return json(400, { error: 'Plateforme inconnue.' });
-    if (!isStatus(status)) return json(400, { error: 'Statut inconnu.' });
+    if (!isStatus(status)) return json(400, { error: 'Statut inconnu. Pour accuser réception : { id, status: "recu" } sans plateforme.' });
     let url = clean(body.url, 500);
     if (url && !/^https:\/\//i.test(url)) return json(400, { error: 'Le lien doit commencer par https://.' });
     const message = clean(body.message, 400);
@@ -267,7 +290,11 @@ export async function POST_STATUS(request) {
 }
 
 export async function DELETE_STATUS(request) {
-  if (!bearerOk(request)) return json(401, { error: 'Jeton invalide.' });
+  const auth = bearerCheck(request);
+  if (!auth.ok) {
+    console.warn(`[azmiri] statut suppression résultat=refusé status=401 raison=${auth.reason}`);
+    return json(401, { error: 'Jeton invalide.' });
+  }
   try {
     const url = new URL(request.url);
     let id = clean(url.searchParams.get('id'), 40);

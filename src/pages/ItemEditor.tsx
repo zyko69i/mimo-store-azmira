@@ -3,9 +3,9 @@ import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag, Check } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices, sourceLabel } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, InfoTip, NumInput, copyText } from '../components/ui';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, AzmiriBadge, InfoTip, NumInput, copyText } from '../components/ui';
 import { sendToBordy } from '../lib/bordySend';
 import SellModal from '../components/SellModal';
 import { PhotoViewer } from '../components/PhotoViewer';
@@ -55,9 +55,8 @@ export default function ItemEditor({ id }: { id: string }) {
     if (sendTimer.current) window.clearTimeout(sendTimer.current);
     sendTimer.current = window.setTimeout(() => {
       const current = getState().items.find((x) => x.id === it.id);
-      const row = withSku({ ...(current || it), ...it, marketplaces: next, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
+      const row = withSku({ ...(current || it), ...it, marketplaces: next, bordy: current?.bordy ?? it.bordy, title: it.title.trim(), updatedAt: new Date().toISOString() }, getState().items.filter((x) => x.id !== it.id));
       upsert('items', row);
-      void sendToBordy(row.id, 'fiche.updated');
     }, 700);
   };
   const hint = offlinePriceHint(it, settings);
@@ -134,6 +133,7 @@ export default function ItemEditor({ id }: { id: string }) {
   const makeMain = (idx: number) => set('photos', [it.photos[idx], ...it.photos.filter((_, i) => i !== idx)]);
 
   const save = (go = true) => {
+    if (sendTimer.current) window.clearTimeout(sendTimer.current);
     if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return false; }
     const prev = getState().items.find((x) => x.id === it.id);
     let history = it.priceHistory;
@@ -153,10 +153,16 @@ export default function ItemEditor({ id }: { id: string }) {
     upsert('items', row); setDirty(false);
     if (row.location && !locationOptions([], settings).includes(row.location)) updateSettings({ locations: [...(settings.locations || []), row.location] });
     toast(prev ? 'Fiche enregistrée.' : `Article ${row.ref} ajouté au stock.`);
-    // Copie automatique à Bordy à chaque création / modification (avec reprise si échec).
-    void sendToBordy(row.id, prev ? 'fiche.updated' : 'fiche.created');
     if (go) navigate(isNew ? '/article/' + row.id : '/stock');
     return true;
+  };
+  const sendAzmiri = () => {
+    if (sendTimer.current) window.clearTimeout(sendTimer.current);
+    if (!it.title.trim()) { toast('Donne un nom à l’article.', 'warn'); return; }
+    const known = getState().items.some((x) => x.id === it.id);
+    if (dirty || !known) { if (!save(false)) return; }
+    void sendToBordy(it.id, known ? 'fiche.updated' : 'fiche.created', { explicit: true });
+    if (isNew) navigate('/article/' + it.id);
   };
   const del = async () => {
     if (!(await confirm({ title: 'Supprimer cet article ?', message: `${it.ref} · ${it.title} sera retiré du stock. Les ventes déjà enregistrées restent dans la comptabilité.`, confirm: 'Supprimer', danger: true }))) return;
@@ -300,7 +306,7 @@ export default function ItemEditor({ id }: { id: string }) {
 
           <section className="carte p-5">
             <h2 className="text-[16px] font-semibold">Plateformes</h2>
-            <p className="text-[13px] text-gris mt-1">Coche simplement Vinted, Leboncoin ou Facebook : Bordy s’occupe de la mise en ligne. L’indicateur passe à « En attente » puis « En ligne » ou « Hors ligne ».</p>
+            <p className="text-[13px] text-gris mt-1">Coche Vinted, Leboncoin ou Facebook, puis appuie sur « Envoyer à AZMIRI ». L’indicateur passe à « En attente », puis « En ligne » ou « Pas en ligne ».</p>
             <ul className="mt-3 space-y-2">
               {MARKETPLACES.map((p) => {
                 const on = selectedMarketplaces(it).includes(p.id);
@@ -369,22 +375,17 @@ export default function ItemEditor({ id }: { id: string }) {
         </div>
       </div>
 
-      <section className="carte p-5 space-y-3" data-testid="bordy-section">
-        <h2 className="text-[16px] font-semibold">Bordy<InfoTip text="Bordy reçoit une copie de la fiche et publie sur les plateformes cochées." /></h2>
-        <p className="text-[13px] text-gris">À l’enregistrement, une copie de la fiche est envoyée à Bordy pour les marketplaces (Vinted, Leboncoin, Facebook). Tu peux aussi renvoyer une copie.</p>
+      <section className="carte p-5 space-y-3" data-testid="azmiri-section">
+        <h2 className="text-[16px] font-semibold">AZMIRI<InfoTip text="AZMIRI publie la fiche sur les plateformes cochées. « Message envoyé » veut dire que le serveur a bien transmis. « AZMIRI a bien reçu » arrive ensuite, quand AZMIRI confirme." /></h2>
+        <p className="text-[13px] text-gris">Enregistre la fiche, coche au moins une plateforme, puis envoie-la à AZMIRI. Rien n’est confirmé tant que l’envoi n’est pas vraiment parti.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {bordy?.status === 'sending' && <span className="pastille bg-or-clair text-or-fonce" data-testid="bordy-status">Envoyé à Bordy…</span>}
-          {bordy?.status === 'received' && <span className="pastille bg-sauge text-white" data-testid="bordy-status">Bordy a reçu{bordy.at ? ' · ' + new Date(bordy.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>}
-          {bordy?.status === 'error' && <span className="pastille bg-terre text-white" data-testid="bordy-status">Envoi à Bordy échoué</span>}
-          {!bordy?.status && !it.source && <span className="text-[13px] text-gris">Pas encore envoyé.</span>}
-          {!bordy?.status && it.source && <span className="pastille bg-or-clair text-or-fonce" data-testid="item-source">{it.source}{it.externalKey ? ' · ' + it.externalKey : ''}</span>}
-          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || bordy?.status === 'sending'} onClick={() => { if (dirty || isNew || !stored) save(false); else void sendToBordy(it.id, 'fiche.updated'); }} data-testid="send-bordy">
-            <Send size={15} /> {bordy?.status === 'error' ? 'Réessayer maintenant' : 'Renvoyer à Bordy'}
+          {bordy?.status ? <AzmiriBadge item={{ ...it, bordy }} withTime testId="azmiri-status" /> : !it.source ? <span className="text-[13px] text-gris">Pas encore envoyé.</span> : <span className="pastille bg-or-clair text-or-fonce" data-testid="item-source">{sourceLabel(it.source)}{it.externalKey ? ' · ' + it.externalKey : ''}</span>}
+          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || bordy?.status === 'sending'} onClick={sendAzmiri} data-testid="send-azmiri">
+            <Send size={15} /> Envoyer à AZMIRI
           </button>
         </div>
-        {bordy?.status === 'error' && <p className="text-[13px] text-terre" data-testid="bordy-error">{bordy.error}{bordy.nextRetryAt ? ` Nouvel essai automatique vers ${new Date(bordy.nextRetryAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}</p>}
-        <PlatformLiveStatus item={it} />
-        {it.bordy?.status === 'error' && it.bordy.error && <p className="text-[13px] text-terre">{it.bordy.error}</p>}
+        {bordy?.status === 'error' && <p className="text-[13px] text-terre" data-testid="azmiri-error">{bordy.error}{bordy.nextRetryAt ? ` Nouvel essai automatique vers ${new Date(bordy.nextRetryAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}</p>}
+        <PlatformLiveStatus item={{ ...it, bordy }} />
       </section>
 
       <div className="fixed bottom-0 inset-x-0 lg:left-[248px] z-20 border-t border-trait bg-papier/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">

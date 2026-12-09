@@ -12,7 +12,7 @@ export default function ImportNotice() {
     <div className="carte mb-4 flex items-center gap-3 px-4 py-2.5 text-[14px]" role="status" data-testid="import-notice">
       <Download size={16} className="text-or-fonce shrink-0" aria-hidden />
       <p className="flex-1">
-        <strong className="num">{n}</strong> {n > 1 ? 'articles importés' : 'article importé'} par Bordy
+        <strong className="num">{n}</strong> {n > 1 ? 'articles importés' : 'article importé'} par AZMIRI
         <span className="text-gris"> · {new Date(info.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
         {' '}<Link href="/stock" className="underline" onClick={() => dismissImportNotice()}>Voir le stock</Link>
       </p>

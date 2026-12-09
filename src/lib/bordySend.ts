@@ -1,15 +1,16 @@
-// Envoi fiable des fiches à Bordy : automatique à chaque création / modification,
-// photos envoyées une par une (petites requêtes), 3 essais immédiats puis reprise
-// automatique en arrière-plan (au démarrage, au retour du réseau, toutes les minutes).
+// Envoi d'une fiche à AZMIRI (bouton « Envoyer à AZMIRI »). Photos une par une,
+// 3 essais immédiats, puis reprise en arrière-plan seulement si l'échec peut encore aboutir.
+// « Message envoyé » = le webhook a répondu 2xx. « AZMIRI a bien reçu » = accusé séparé.
 import { getState, upsert, loadPhoto, fileToJpeg, mergeLive } from './store';
 import { Item, LiveRow, MARKETPLACE_IDS, selectedMarketplaces } from './domain';
 
 type BordyEvent = 'fiche.created' | 'fiche.updated';
 const inflight = new Set<string>();
-const again = new Map<string, BordyEvent>();
-const listeners = new Set<(msg: { id: string; kind: 'sending' | 'received' | 'error'; text: string }) => void>();
-export const onBordyEvent = (fn: (msg: { id: string; kind: 'sending' | 'received' | 'error'; text: string }) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const notify = (id: string, kind: 'sending' | 'received' | 'error', text: string) => listeners.forEach((l) => l({ id, kind, text }));
+const again = new Map<string, { event: BordyEvent; explicit?: boolean }>();
+type SendKind = 'sending' | 'sent' | 'received' | 'error';
+const listeners = new Set<(msg: { id: string; kind: SendKind; text: string }) => void>();
+export const onBordyEvent = (fn: (msg: { id: string; kind: SendKind; text: string }) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const notify = (id: string, kind: SendKind, text: string) => listeners.forEach((l) => l({ id, kind, text }));
 
 const MAX_BACKGROUND_ATTEMPTS = 12;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +21,11 @@ async function post<T = any>(path: string, body: any, timeoutMs = 90_000): Promi
   try {
     const r = await fetch(path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(data.error || `Le serveur a répondu ${r.status}.`), { status: r.status });
+    if (!r.ok) {
+      if (r.status === 401 && typeof location !== 'undefined' && !location.hash.startsWith('#/login')) location.hash = '/login';
+      const msg = r.status === 401 ? 'Session expirée, reconnecte-toi.' : (data.error || `Le serveur a répondu ${r.status}.`);
+      throw Object.assign(new Error(msg), { status: r.status });
+    }
     return data as T;
   } catch (e: any) {
     if (e?.name === 'AbortError') throw Object.assign(new Error('Le serveur met trop de temps à répondre (réveil du serveur gratuit).'), { status: 0 });
@@ -35,7 +40,7 @@ async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
     try { return await fn(); } catch (e: any) {
       last = e;
       // Erreurs définitives : inutile de réessayer tout de suite.
-      if (e?.status === 400 || e?.status === 401 || e?.status === 403 || e?.status === 413) break;
+      if (e?.status === 400 || e?.status === 401 || e?.status === 403 || e?.status === 413 || e?.status === 422) break;
       if (i < tries - 1) await sleep(2000 * (i + 1) * (i + 1));
     }
   }
@@ -70,49 +75,77 @@ function markPendingLocally(row: Item) {
   if (Object.keys(next).length) mergeLive(row.id, next);
 }
 
-export async function sendToBordy(id: string, event: BordyEvent, opts: { background?: boolean } = {}) {
-  if (inflight.has(id)) { again.set(id, event === 'fiche.created' || again.get(id) === 'fiche.created' ? 'fiche.created' : 'fiche.updated'); return; }
+const TERMINAL = new Set([400, 403, 413, 422]);
+
+export async function sendToBordy(id: string, event: BordyEvent, opts: { background?: boolean; explicit?: boolean } = {}) {
+  if (inflight.has(id)) {
+    const prev = again.get(id);
+    const created = event === 'fiche.created' || prev?.event === 'fiche.created';
+    again.set(id, { event: created ? 'fiche.created' : 'fiche.updated', explicit: !!(opts.explicit || prev?.explicit) });
+    return;
+  }
   const start = getState().items.find((x) => x.id === id);
   if (!start || !start.title.trim()) return;
+  // Sans plateforme, seul le bouton « Envoyer à AZMIRI » interroge le serveur (pour un message clair, journalisé).
+  if (!selectedMarketplaces(start).length && !opts.explicit) return;
   inflight.add(id);
   const attempts = (opts.background ? start.bordy?.attempts || 0 : 0) + 1;
   patchBordy(id, { status: 'sending', at: new Date().toISOString(), attempts, event });
-  notify(id, 'sending', 'Envoyé à Bordy');
   try {
     const row = getState().items.find((x) => x.id === id) || start;
+    const platforms = selectedMarketplaces(row);
     const photos: string[] = [];
-    const list = row.photos.slice(0, 6);
-    for (let i = 0; i < list.length; i++) {
-      const data = await photoData(list[i]);
-      if (!data) continue;
-      const out = await withRetry(() => post<{ url: string }>('/api/bordy/photo', { id: row.id, index: i, data }, 60_000));
-      if (out?.url) photos.push(out.url);
+    if (platforms.length) {
+      const list = row.photos.slice(0, 6);
+      for (let i = 0; i < list.length; i++) {
+        const data = await photoData(list[i]);
+        if (!data) continue;
+        const out = await withRetry(() => post<{ url: string }>('/api/bordy/photo', { id: row.id, index: i, data }, 60_000));
+        if (out?.url) photos.push(out.url);
+      }
     }
     const payload = {
       event, id: row.id, title: row.title, description: row.description || row.details,
       price: row.price, floorPrice: row.floorPrice, brand: row.brand, category: row.category, size: row.size,
       color: row.color, material: row.material, condition: row.condition, details: row.details, sku: row.sku, ref: row.ref,
       weight: row.weight, location: row.location, status: row.status,
-      photos, createdAt: row.createdAt, updatedAt: row.updatedAt, platforms: selectedMarketplaces(row),
+      photos, createdAt: row.createdAt, updatedAt: row.updatedAt, platforms,
       externalKey: row.externalKey || '', source: row.source || '',
     };
-    const data = await withRetry(() => post<{ ok: boolean; runId?: string; webhookStatus?: number }>('/api/bordy', payload));
+    const data = await withRetry(() => post<{ ok?: boolean; forwarded?: boolean; received?: boolean; skipped?: string; runId?: string; webhookStatus?: number }>('/api/bordy', payload));
+    const forwarded = data?.forwarded === true && (data.webhookStatus == null || (data.webhookStatus >= 200 && data.webhookStatus < 300));
+    if (!forwarded) {
+      throw Object.assign(new Error(data?.skipped ? 'Coche au moins une plateforme (Vinted, Leboncoin ou Facebook).' : 'Le message n’a pas été transmis à AZMIRI. Réessaie dans un moment.'), { status: data?.skipped ? 422 : 502 });
+    }
     markPendingLocally(row);
-    patchBordy(id, { status: 'received', at: new Date().toISOString(), attempts, event, runId: data?.runId || '' });
-    notify(id, 'received', 'Bordy a reçu');
+    patchBordy(id, { status: 'sent', at: new Date().toISOString(), attempts, event, runId: data?.runId || '' });
+    notify(id, 'sent', 'Message envoyé à AZMIRI');
   } catch (e: any) {
-    const msg = e?.status === 401 ? 'Session expirée : reconnecte-toi, l’envoi reprendra tout seul.' : (e?.message || 'Envoi impossible.');
+    const msg = e?.status === 401 ? 'Session expirée, reconnecte-toi.' : (e?.message || 'Envoi à AZMIRI impossible. Réessaie dans un moment.');
+    const terminal = TERMINAL.has(e?.status);
     const wait = Math.min(30, 2 ** Math.min(attempts, 5)) * 60_000 / 4; // 30 s, 1 min, 2 min… plafonné
     patchBordy(id, {
       status: 'error', at: new Date().toISOString(), attempts, event, error: msg,
-      nextRetryAt: attempts < MAX_BACKGROUND_ATTEMPTS ? new Date(Date.now() + wait).toISOString() : undefined,
+      nextRetryAt: !terminal && attempts < MAX_BACKGROUND_ATTEMPTS ? new Date(Date.now() + wait).toISOString() : undefined,
     });
-    notify(id, 'error', `Envoi à Bordy échoué : ${msg}`);
+    notify(id, 'error', msg);
   } finally {
     inflight.delete(id);
     const next = again.get(id);
-    if (next) { again.delete(id); void sendToBordy(id, next); }
+    if (next) { again.delete(id); void sendToBordy(id, next.event, { explicit: next.explicit }); }
   }
+}
+
+/** AZMIRI a accusé réception : pastille locale, sans réécrire le reste de la fiche. */
+export function markAzmiriReceived(id: string): 'applied' | 'wait' | 'missing' {
+  if (inflight.has(id)) return 'wait';
+  const cur = getState().items.find((x) => x.id === id);
+  if (!cur) return 'missing';
+  if (cur.bordy?.status !== 'received') {
+    patchBordy(id, { ...(cur.bordy || { status: 'received' }), status: 'received', at: new Date().toISOString(), error: undefined, nextRetryAt: undefined });
+    notify(id, 'received', 'AZMIRI a bien reçu');
+  }
+  return 'applied';
 }
 
 /** Reprise automatique : fiches en erreur ou restées « en cours » (app fermée pendant l'envoi). */

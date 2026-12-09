@@ -32,7 +32,7 @@ export default function SellModal({ item, onClose }: { item: Item | null; onClos
     const platforms = { ...item.platforms }; if ((platforms as any)[f.platform]) (platforms as any)[f.platform] = { ...(platforms as any)[f.platform], on: false };
     const hadMarketplaces = selectedMarketplaces(item).length > 0;
     upsert('items', { ...item, status: 'vendu', platforms, marketplaces: [], updatedAt: new Date().toISOString() });
-    // Vendu : Bordy retire l'annonce des autres plateformes.
+    // Plateformes décochées : rien n'est transmis (AZMIRI n'est contacté que par le bouton, avec un site coché).
     if (hadMarketplaces || item.bordy) void sendToBordy(item.id, 'fiche.updated');
     toast(others.length ? `Vendu. Pense à retirer l'annonce sur ${others.map((p) => PLATFORMS.find((x) => x.id === p)?.label).join(', ')}.` : 'Vente enregistrée.');
     onClose();

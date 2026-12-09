@@ -213,6 +213,9 @@ const server = http.createServer(async (req, res) => {
       if (needAuth) {
         const session = await getSession(webReq);
         if (!session) {
+          if (pathname === '/api/bordy' || pathname === '/api/bordy/photo') {
+            console.warn(`[azmiri] envoi ${method} ${pathname} résultat=échec status=401 raison=session absente ou expirée`);
+          }
           json(res, 401, { error: 'Connexion requise.' });
           return;
         }
@@ -238,6 +241,9 @@ const server = http.createServer(async (req, res) => {
       await sendWebResponse(webRes, res);
     } catch (err) {
       const status = err?.status || 500;
+      if (pathname === '/api/bordy' || pathname === '/api/bordy/photo') {
+        console.warn(`[azmiri] envoi ${method} ${pathname} résultat=échec status=${status} ${err?.message || 'erreur'}`);
+      }
       if (!res.headersSent) json(res, status, { error: err?.message || 'Erreur serveur.' });
       else res.destroy();
     }

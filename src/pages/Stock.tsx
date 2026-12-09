@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces } from '../lib/domain';
-import { Photo, initials, PlatformLiveStatus, StatusBadge, Empty, Segmented } from '../components/ui';
+import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
+import { Photo, initials, PlatformLiveStatus, StatusBadge, AzmiriBadge, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
 type F = 'tous' | 'stock' | 'en_ligne' | 'vendu' | 'brouillon';
@@ -96,8 +96,9 @@ export default function Stock() {
                   <div className="p-3 pb-2">
                     <p className="text-[12px] text-gris num">{i.ref}{i.size && i.size !== 'Unique' ? ' · ' + i.size : ''}</p>
                     {i.sku && <p className="text-[11px] text-gris/80 num truncate" title="Code SKU">{i.sku}</p>}
-                    {i.source && <p className="text-[11px] font-semibold text-or-fonce truncate" data-testid="item-source">{i.source}</p>}
+                    {i.source && <p className="text-[11px] font-semibold text-or-fonce truncate" data-testid="item-source">{sourceLabel(i.source)}</p>}
                     <p className="font-semibold leading-snug line-clamp-2 mt-0.5">{i.title}</p>
+                    <AzmiriBadge item={i} />
                     <p className="text-[13px] text-gris truncate">{i.brand || i.category || '—'}</p>
                     {i.location && <p className="text-[12px] text-gris truncate" title="Emplacement">📦 {i.location}</p>}
                   </div>
@@ -123,8 +124,8 @@ export default function Stock() {
             <tbody>
               {list.map((i) => (
                 <tr key={i.id} className="border-b border-trait last:border-0 hover:bg-white/60">
-                  <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref}{i.brand ? ' · ' + i.brand : ''}</span>{i.sku && <span className="block text-[11px] text-gris/80 num">{i.sku}</span>}{i.source && <span className="block text-[11px] font-semibold text-or-fonce">{i.source}</span>}</span></button></td>
-                  <td className="p-3"><StatusBadge s={i.status} /></td><td className="p-3"><PlatformLiveStatus item={i} compact /></td>
+                  <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref}{i.brand ? ' · ' + i.brand : ''}</span>{i.sku && <span className="block text-[11px] text-gris/80 num">{i.sku}</span>}{i.source && <span className="block text-[11px] font-semibold text-or-fonce">{sourceLabel(i.source)}</span>}</span></button></td>
+                  <td className="p-3"><StatusBadge s={i.status} /><div className="mt-1"><AzmiriBadge item={i} /></div></td><td className="p-3"><PlatformLiveStatus item={i} compact /></td>
                   <td className="p-3 text-right num text-gris">{eur(i.buyPrice)}</td><td className="p-3 text-right num font-semibold">{eur(i.price)}</td><td className="p-3 text-gris">{i.location || '—'}</td>
                   <td className="p-3 text-right">{i.status !== 'vendu' && <button className="btn-ligne btn-sm" onClick={() => setSelling(i)}>Vendu</button>}</td>
                 </tr>

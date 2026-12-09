@@ -8,9 +8,10 @@
 #   MIMO_SESSION_SECRET — signature du cookie de session
 #   MIMO_SETUP_TOKEN — jeton unique de création du premier admin
 #   ADMIN_EMAIL — optionnel, e-mail imposé pour le premier admin
-#   BORDY_WEBHOOK_SECRET — signature des copies de fiches envoyées à Bordy
+#   BORDY_WEBHOOK_SECRET — signature des copies de fiches envoyées à AZMIRI (inchangé)
 #   BORDY_WEBHOOK_URL — optionnel (défaut : webhook de la routine de publication)
-#   BORDY_CALLBACK_TOKEN — jeton Bearer pour que Bordy signale la mise en ligne
+#   AZMIRI_WEBHOOK_URL / AZMIRI_WEBHOOK_SECRET — optionnels, prioritaires sur BORDY_* si posés
+#   BORDY_CALLBACK_TOKEN — jeton Bearer pour qu’AZMIRI accuse réception et signale la mise en ligne
 services:
   - type: web
     name: mimo-store

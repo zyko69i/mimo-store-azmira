@@ -96,13 +96,15 @@ export async function sendToBordy(id: string, event: BordyEvent, opts: { backgro
     const platforms = selectedMarketplaces(row);
     const photos: string[] = [];
     if (platforms.length) {
+      // Photos envoyées en parallèle (envoi plus court : l'iPhone qui se met en veille coupait l'envoi entre deux photos).
       const list = row.photos.slice(0, 6);
-      for (let i = 0; i < list.length; i++) {
-        const data = await photoData(list[i]);
-        if (!data) continue;
+      const urls = await Promise.all(list.map(async (pid, i) => {
+        const data = await photoData(pid);
+        if (!data) return '';
         const out = await withRetry(() => post<{ url: string }>('/api/bordy/photo', { id: row.id, index: i, data }, 60_000));
-        if (out?.url) photos.push(out.url);
-      }
+        return out?.url || '';
+      }));
+      photos.push(...urls.filter(Boolean));
     }
     const payload = {
       event, id: row.id, title: row.title, description: row.description || row.details,

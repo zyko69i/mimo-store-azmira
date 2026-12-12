@@ -92,6 +92,7 @@ export const CATEGORY_GROUPS: { group: string; items: string[] }[] = [
   { group: 'Mode', items: ['Femme — hauts', 'Femme — bas', 'Femme — robes', 'Homme — hauts', 'Homme — bas', 'Vestes & manteaux', 'Enfant', 'Bébé', 'Chaussures', 'Sacs & bagagerie', 'Accessoires', 'Bijoux & montres', 'Sport'] },
   { group: 'Maison & loisirs', items: ['Déco', 'Cuisine', 'Livres', 'Jeux & jouets', 'Puériculture'] },
   { group: 'High-tech', items: ['Téléphonie', 'Audio', 'Informatique', 'Jeux vidéo'] },
+  { group: 'Véhicules', items: ['Voitures', 'Utilitaires', 'Motos & scooters', 'Autre véhicule'] },
   { group: 'Auto & moto', items: ['Outils voiture', 'Pièces auto', 'Pièces scooter / moto', 'Équipement moto'] },
   { group: 'Bricolage', items: ['Outillage', 'Jardin'] },
   { group: 'Autre', items: ['Autre'] },

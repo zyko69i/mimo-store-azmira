@@ -168,7 +168,7 @@ export async function POST(request) {
     // Aucune plateforme cochée : on ne réveille pas AZMIRI, et on ne répond pas « reçu ».
     if (event !== 'test' && normalizePlatforms(body.platforms).length === 0) {
       console.log(`[azmiri] envoi ${event} id=${id} résultat=ignoré raison=aucune-plateforme`);
-      return json(422, { ok: false, received: false, forwarded: false, skipped: 'aucune-plateforme', error: 'Coche au moins une plateforme (Vinted, Leboncoin ou Facebook).' });
+      return json(422, { ok: false, received: false, forwarded: false, skipped: 'aucune-plateforme', error: 'Coche au moins une plateforme (Vinted, Leboncoin ou eBay).' });
     }
 
     const incoming = Array.isArray(body.photos) ? body.photos.slice(0, 6) : [];

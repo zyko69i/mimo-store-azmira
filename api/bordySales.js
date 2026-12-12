@@ -11,7 +11,7 @@ import { getSession } from './auth.js';
 import { locked, readSalesBox, writeSalesBox, RETENTION_MS } from './_lib/importInbox.js';
 
 const SALE_STATUSES = ['a_envoyer', 'envoye', 'livre', 'paye'];
-const PLATFORMS = ['vinted', 'leboncoin', 'facebook', 'vitrine', 'main_propre'];
+const PLATFORMS = ['vinted', 'leboncoin', 'ebay', 'facebook', 'vitrine', 'main_propre'];
 const KEY_RE = /^[A-Za-z0-9_.:\-/]{1,160}$/;
 const MAX_LIST = 500;
 

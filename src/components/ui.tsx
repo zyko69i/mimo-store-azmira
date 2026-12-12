@@ -172,11 +172,11 @@ export function AzmiriBadge({ item, withTime = false, testId }: { item: Item; wi
   return <span className={cls} data-testid={testId} title={b.status === 'error' ? (b.error || label) : label}>{label}</span>;
 }
 
-/** Vues et favoris (likes) par plateforme, relevés par AZMIRI : « VI 12 vues · 3 ♥ / LB 5 vues ». Rien si aucun relevé. */
+/** Vues et favoris (likes) par plateforme, relevés par AZMIRI : « VI 12 vues · 3 ♥ / LB 5 vues / EB 2 vues ». Rien si aucun relevé. */
 export function PlatformStats({ item }: { item: Item }) {
   const { statuses } = useBordyStatus();
   const row = statuses[item.id] || {};
-  const parts = (['vinted', 'leboncoin'] as MarketplaceId[]).map((p) => {
+  const parts = (['vinted', 'leboncoin', 'ebay'] as MarketplaceId[]).map((p) => {
     const e = row[p];
     if (!e || (e.views === undefined && e.likes === undefined)) return '';
     const bits = [e.views !== undefined ? `${e.views} vue${e.views > 1 ? 's' : ''}` : '', e.likes !== undefined ? `${e.likes} ♥` : ''].filter(Boolean);

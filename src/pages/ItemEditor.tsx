@@ -306,7 +306,7 @@ export default function ItemEditor({ id }: { id: string }) {
 
           <section className="carte p-5">
             <h2 className="text-[16px] font-semibold">Plateformes</h2>
-            <p className="text-[13px] text-gris mt-1">Coche Vinted, Leboncoin ou Facebook, puis appuie sur « Envoyer à AZMIRI ». L’indicateur passe à « En attente », puis « En ligne » ou « Pas en ligne ».</p>
+            <p className="text-[13px] text-gris mt-1">Coche Vinted, Leboncoin ou eBay, puis appuie sur « Envoyer à AZMIRI ». L’indicateur passe à « En attente », puis « En ligne » ou « Pas en ligne ».</p>
             <ul className="mt-3 space-y-2">
               {MARKETPLACES.map((p) => {
                 const on = selectedMarketplaces(it).includes(p.id);

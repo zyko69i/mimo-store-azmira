@@ -1,13 +1,14 @@
 // Modèle de données et calculs métier de MiMo Store Azmira.
-export type PlatformId = 'vinted' | 'leboncoin' | 'facebook' | 'vitrine';
+export type PlatformId = 'vinted' | 'leboncoin' | 'ebay' | 'facebook' | 'vitrine';
 export const PLATFORMS: { id: PlatformId; label: string; short: string; color: string }[] = [
   { id: 'vinted', label: 'Vinted', short: 'VI', color: '#09B1BA' },
   { id: 'leboncoin', label: 'Leboncoin', short: 'LB', color: '#EC5A13' },
+  { id: 'ebay', label: 'eBay', short: 'EB', color: '#E53238' },
   { id: 'facebook', label: 'Facebook Marketplace', short: 'FB', color: '#1877F2' },
   { id: 'vitrine', label: 'Vitrine MiMo', short: 'MI', color: '#A8875A' },
 ];
 export const platformLabel = (id?: string) => PLATFORMS.find((p) => p.id === id)?.label || 'Autre';
-export const MARKETPLACE_IDS = ['vinted', 'leboncoin', 'facebook'] as const;
+export const MARKETPLACE_IDS = ['vinted', 'leboncoin', 'ebay', 'facebook'] as const;
 export type MarketplaceId = typeof MARKETPLACE_IDS[number];
 export const MARKETPLACES = PLATFORMS.filter((p): p is typeof PLATFORMS[number] & { id: MarketplaceId } => p.id !== 'vitrine');
 /** Plateformes encore utilisées (Facebook Marketplace abandonné le 04/12) : affichage des cartes et filtres du Stock. */
@@ -80,7 +81,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   shopName: 'MiMo Store Azmira', tagline: 'Pièces de seconde main choisies, vérifiées et prêtes à repartir.',
   city: 'Montélimar', postal: '26200', whatsapp: '', email: '',
-  fees: { vinted: { pct: 0, fixed: 0 }, leboncoin: { pct: 0, fixed: 0 }, facebook: { pct: 0, fixed: 0 }, vitrine: { pct: 0, fixed: 0 } },
+  fees: { vinted: { pct: 0, fixed: 0 }, leboncoin: { pct: 0, fixed: 0 }, ebay: { pct: 0, fixed: 0 }, facebook: { pct: 0, fixed: 0 }, vitrine: { pct: 0, fixed: 0 } },
   shipDays: 5, staleDays: 21, markdownPct: 10, roundTo: 1, minMarginPct: 30,
   // Taux micro-entrepreneur 2026 (vente de marchandises) : 12,3 % ; versement libératoire 1 % ; seuil 203 100 € (service-public.fr)
   urssafRate: 12.3, vlRate: 1, vl: false, caThreshold: 203100,

@@ -17,7 +17,7 @@ export default function Reglages() {
   const [key, setKey] = useState('');
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { fetch('/api/ai', { credentials: 'include' }).then((r) => (r.ok ? r.json() : { ok: false })).then(setAi).catch(() => setAi({ ok: false })); }, []);
-  const setFee = (p: PlatformId, k: 'pct' | 'fixed', v: number) => updateSettings({ fees: { ...s.fees, [p]: { ...s.fees[p], [k]: v } } });
+  const setFee = (p: PlatformId, k: 'pct' | 'fixed', v: number) => updateSettings({ fees: { ...s.fees, [p]: { ...(s.fees[p] || { pct: 0, fixed: 0 }), [k]: v } } });
 
   const [storage, setStorage] = useState<{ persisted: boolean; usage?: number; quota?: number } | null>(null);
   useEffect(() => { void requestPersistentStorage().then(setStorage); }, []);
@@ -63,10 +63,10 @@ export default function Reglages() {
       </section>
       <section className="carte p-5">
         <h2 className="text-[16px] font-semibold">Frais vendeur par plateforme</h2>
-        <p className="text-[13px] text-gris mt-1">Retenus sur chaque vente pour calculer le net. Vinted et Leboncoin ne prennent en général rien au vendeur particulier (frais payés par l'acheteur).</p>
+        <p className="text-[13px] text-gris mt-1">Retenus sur chaque vente pour calculer le net. Vinted, Leboncoin et eBay (annonce gratuite, frais de protection payés par l'acheteur) ne prennent en général rien au vendeur particulier (frais payés par l'acheteur).</p>
         <ul className="mt-3 space-y-2">{PLATFORMS.map((p) => <li key={p.id} className="grid grid-cols-[1fr_110px_110px] items-center gap-2"><span className="flex items-center gap-2 text-[14px]"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />{p.label}</span>
-          <NumInput blankZero={false} aria-label={`Commission ${p.label} en %`} value={s.fees[p.id].pct} onChange={(n) => setFee(p.id, 'pct', n)} placeholder="%" />
-          <NumInput blankZero={false} aria-label={`Frais fixe ${p.label} en euros`} value={s.fees[p.id].fixed} onChange={(n) => setFee(p.id, 'fixed', n)} placeholder="€" /></li>)}</ul>
+          <NumInput blankZero={false} aria-label={`Commission ${p.label} en %`} value={s.fees[p.id]?.pct ?? 0} onChange={(n) => setFee(p.id, 'pct', n)} placeholder="%" />
+          <NumInput blankZero={false} aria-label={`Frais fixe ${p.label} en euros`} value={s.fees[p.id]?.fixed ?? 0} onChange={(n) => setFee(p.id, 'fixed', n)} placeholder="€" /></li>)}</ul>
         <p className="mt-1 text-[12px] text-gris text-right">% · € fixe</p>
       </section>
       <section className="carte p-5">

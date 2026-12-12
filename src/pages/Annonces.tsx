@@ -66,7 +66,7 @@ export default function Annonces({ id }: { id?: string }) {
         </aside>
 
         {!item ? (
-          <Empty title="Choisis un article" text="Sélectionne un article à gauche pour générer ses annonces Vinted, Leboncoin et Facebook." action={todo[0] && <button className="btn-encre" onClick={() => navigate('/annonces/' + todo[0].id)}>Commencer par {todo[0].title}</button>} />
+          <Empty title="Choisis un article" text="Sélectionne un article à gauche pour générer ses annonces Vinted, Leboncoin et eBay." action={todo[0] && <button className="btn-encre" onClick={() => navigate('/annonces/' + todo[0].id)}>Commencer par {todo[0].title}</button>} />
         ) : (
           <section className="carte p-5 space-y-4">
             <div className="flex flex-wrap items-center gap-3">

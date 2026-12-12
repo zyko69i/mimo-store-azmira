@@ -20,7 +20,7 @@ export const onBordySales = (fn: (n: { sales: number; restored: number }) => voi
 
 const findItem = (items: Item[], keys: string[]) => {
   // Les clés « vinted:123 » / « leboncoin:123 » (numéro d'annonce) passent avant la référence MS-xxxx, qui peut différer d'un fichier importé à l'autre.
-  const ordered = [...keys].sort((a, b) => Number(/^(vinted|leboncoin|facebook):\d+$/i.test(b || '')) - Number(/^(vinted|leboncoin|facebook):\d+$/i.test(a || '')));
+  const ordered = [...keys].sort((a, b) => Number(/^(vinted|leboncoin|ebay|facebook):\d+$/i.test(b || '')) - Number(/^(vinted|leboncoin|ebay|facebook):\d+$/i.test(a || '')));
   for (const k of ordered) { const id = k && findItemId(items, k); if (id) return id; }
   return undefined;
 };
@@ -51,7 +51,7 @@ function applySale(e: SaleEntry): string | undefined {
   if (e.buyer) {
     const found = clients.find((c) => c.name.trim().toLowerCase() === e.buyer.trim().toLowerCase());
     if (found) clientId = found.id;
-    else { clientId = uid(); clients = [{ id: clientId, name: e.buyer, contact: '', city: '', platform: e.platform === 'leboncoin' ? 'Leboncoin' : e.platform === 'vinted' ? 'Vinted' : e.platform === 'facebook' ? 'Facebook Marketplace' : 'Autre', notes: 'Ajouté par AZMIRI', createdAt: now }, ...clients]; }
+    else { clientId = uid(); clients = [{ id: clientId, name: e.buyer, contact: '', city: '', platform: e.platform === 'leboncoin' ? 'Leboncoin' : e.platform === 'vinted' ? 'Vinted' : e.platform === 'ebay' ? 'eBay' : e.platform === 'facebook' ? 'Facebook Marketplace' : 'Autre', notes: 'Ajouté par AZMIRI', createdAt: now }, ...clients]; }
   }
   const existing = s.sales.find((x) => x.bordyKey === e.key);
   const fees = e.fees || (e.platform === 'main_propre' ? 0 : saleFees(s.settings, e.platform, e.price));

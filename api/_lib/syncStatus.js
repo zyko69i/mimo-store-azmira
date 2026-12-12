@@ -5,7 +5,7 @@ import { put, get, blobConfigured } from './blob.js';
 const ROOT = 'mimo-sync/';
 const FILE = 'status.json';
 const ACCESS = 'private';
-const PLATFORMS = ['vinted', 'leboncoin', 'facebook'];
+const PLATFORMS = ['vinted', 'leboncoin', 'ebay', 'facebook'];
 const STATUSES = ['online', 'offline', 'pending', 'error'];
 const RECEPTION = '_reception';
 

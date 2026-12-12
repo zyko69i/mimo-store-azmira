@@ -115,7 +115,7 @@ export async function sendToBordy(id: string, event: BordyEvent, opts: { backgro
     const data = await withRetry(() => post<{ ok?: boolean; forwarded?: boolean; received?: boolean; skipped?: string; runId?: string; webhookStatus?: number }>('/api/bordy', payload));
     const forwarded = data?.forwarded === true && (data.webhookStatus == null || (data.webhookStatus >= 200 && data.webhookStatus < 300));
     if (!forwarded) {
-      throw Object.assign(new Error(data?.skipped ? 'Coche au moins une plateforme (Vinted, Leboncoin ou Facebook).' : 'Le message n’a pas été transmis à AZMIRI. Réessaie dans un moment.'), { status: data?.skipped ? 422 : 502 });
+      throw Object.assign(new Error(data?.skipped ? 'Coche au moins une plateforme (Vinted, Leboncoin ou eBay).' : 'Le message n’a pas été transmis à AZMIRI. Réessaie dans un moment.'), { status: data?.skipped ? 422 : 502 });
     }
     markPendingLocally(row);
     patchBordy(id, { status: 'sent', at: new Date().toISOString(), attempts, event, runId: data?.runId || '' });

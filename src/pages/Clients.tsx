@@ -62,7 +62,7 @@ export default function Clients() {
             <Field label="Contact"><input className="champ" value={edit.contact} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} placeholder="Téléphone, e-mail…" /></Field>
             <Field label="Ville"><input className="champ" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} /></Field>
           </div>
-          <Field label="Rencontré sur"><select className="champ" value={edit.platform} onChange={(e) => setEdit({ ...edit, platform: e.target.value })}><option value="">—</option>{['Vinted', 'Leboncoin', 'Facebook Marketplace', 'Vitrine MiMo', 'Main propre', 'Bouche-à-oreille'].map((p) => <option key={p}>{p}</option>)}</select></Field>
+          <Field label="Rencontré sur"><select className="champ" value={edit.platform} onChange={(e) => setEdit({ ...edit, platform: e.target.value })}><option value="">—</option>{['Vinted', 'Leboncoin', 'eBay', 'Facebook Marketplace', 'Vitrine MiMo', 'Main propre', 'Bouche-à-oreille'].map((p) => <option key={p}>{p}</option>)}</select></Field>
           <Field label="Notes" hint="Ce qu'il cherche, tailles, préférences."><textarea className="champ min-h-[80px]" value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
         </div>}
       </Modal>

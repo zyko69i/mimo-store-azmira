@@ -89,14 +89,18 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const CATEGORY_GROUPS: { group: string; items: string[] }[] = [
+  { group: '🚗 🏍️ 🛵 VÉHICULES (en premier)', items: ['Voitures', 'Motos', 'Scooters', 'Utilitaires', 'Autre véhicule'] },
   { group: 'Mode', items: ['Femme — hauts', 'Femme — bas', 'Femme — robes', 'Homme — hauts', 'Homme — bas', 'Vestes & manteaux', 'Enfant', 'Bébé', 'Chaussures', 'Sacs & bagagerie', 'Accessoires', 'Bijoux & montres', 'Sport'] },
   { group: 'Maison & loisirs', items: ['Déco', 'Cuisine', 'Livres', 'Jeux & jouets', 'Puériculture'] },
   { group: 'High-tech', items: ['Téléphonie', 'Audio', 'Informatique', 'Jeux vidéo'] },
-  { group: 'Véhicules', items: ['Voitures', 'Utilitaires', 'Motos & scooters', 'Autre véhicule'] },
-  { group: 'Auto & moto', items: ['Outils voiture', 'Pièces auto', 'Pièces scooter / moto', 'Équipement moto'] },
+  { group: 'Auto & moto', items: ['Outils voiture', 'Pièces auto (pas une voiture entière)', 'Pièces scooter / moto', 'Équipement moto'] },
   { group: 'Bricolage', items: ['Outillage', 'Jardin'] },
   { group: 'Autre', items: ['Autre'] },
 ];
+/** Anciennes catégories encore enregistrées sur certaines fiches : restent reconnues. */
+export const LEGACY_CATEGORIES = ['Motos & scooters', 'Pièces auto'];
+/** Libellé affiché d'une catégorie (la valeur enregistrée ne change pas). */
+export const categoryLabel = (c: string) => (c === 'Voitures' ? '🚗 Voitures / Autos' : c === 'Motos' ? '🏍️ Motos' : c === 'Scooters' ? '🛵 Scooters' : c === 'Utilitaires' ? '🚐 Utilitaires' : c);
 export const CATEGORIES = CATEGORY_GROUPS.flatMap((g) => g.items);
 export const CONDITIONS = ['Neuf avec étiquette', 'Neuf sans étiquette', 'Comme neuf', 'Peu porté (2 à 3 fois)', 'Peu porté (une dizaine de fois)', 'Très bon état', 'Bon état', 'Satisfaisant', 'Usé (traces visibles)', 'À réparer', 'Pour pièces'];
 

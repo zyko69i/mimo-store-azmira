@@ -3,7 +3,7 @@
 // L'import ne renvoie RIEN à Bordy (pas de boucle) : seule une modification faite ensuite par
 // l'utilisateur déclenche l'envoi habituel.
 import { storeReady, getState, setState, upsert, savePhoto, photoExists, deletePhoto, flushNow, verifySaved, mergeLive, fileToJpeg } from './store';
-import { blankItem, withSku, Item, CONDITIONS, CATEGORIES, MARKETPLACE_IDS, MarketplaceId, LiveRow, LiveStatus, norm, todayISO, typicalWeight } from './domain';
+import { blankItem, withSku, Item, CONDITIONS, CATEGORIES, LEGACY_CATEGORIES, MARKETPLACE_IDS, MarketplaceId, LiveRow, LiveStatus, norm, todayISO, typicalWeight } from './domain';
 
 export const IMPORT_SOURCE = 'Import Bordy';
 
@@ -51,7 +51,7 @@ const CAT_RULES: [RegExp, string][] = [
 ];
 export function mapCategory(raw = '', title = ''): string {
   const n = norm(raw).trim();
-  const exact = CATEGORIES.find((c) => norm(c) === n);
+  const exact = [...CATEGORIES, ...LEGACY_CATEGORIES].find((c) => norm(c) === n);
   if (exact) return exact;
   const hay = ` ${n} ${norm(title)} `;
   for (const [re, c] of CAT_RULES) if (re.test(hay)) return c;

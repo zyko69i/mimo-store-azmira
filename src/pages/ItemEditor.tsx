@@ -3,7 +3,7 @@ import { useLocation, Link } from 'wouter';
 import QRCode from 'qrcode';
 import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrCode, ArrowLeft, Send, Tag, Check } from 'lucide-react';
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
-import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices, sourceLabel } from '../lib/domain';
+import { blankItem, CATEGORY_GROUPS, CATEGORIES, categoryLabel, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices, sourceLabel } from '../lib/domain';
 import { api } from '../lib/listing';
 import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, AzmiriBadge, bordyState, InfoTip, NumInput, copyText } from '../components/ui';
 import { sendToBordy } from '../lib/bordySend';
@@ -260,8 +260,16 @@ export default function ItemEditor({ id }: { id: string }) {
               <Field label="Marque" info="Telle qu'écrite sur l'étiquette. Laisse vide si inconnue."><input className="champ" value={it.brand} onChange={(e) => set('brand', e.target.value)} data-testid="item-brand" /></Field>
               <Field label="Taille" info="Taille indiquée sur l'étiquette."><input className="champ" value={it.size} onChange={(e) => set('size', e.target.value)} placeholder="M, 42, 8 ans…" /></Field>
               <Field label="Catégorie" info="Sert au classement et au code SKU.">
+                <div className="mb-2 rounded-md border-2 border-or/70 bg-or-clair/40 p-2" data-testid="vehicle-quick">
+                  <p className="mb-1.5 text-[12px] font-semibold text-or-fonce">🚗 🏍️ 🛵 Véhicules — touche directement :</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Voitures', 'Motos', 'Scooters', 'Utilitaires'].map((c) => (
+                      <button key={c} type="button" onClick={() => set('category', c)} className={'min-h-[40px] rounded-full border px-3 text-[14px] font-semibold ' + (it.category === c ? 'border-encre bg-encre text-creme' : 'border-trait bg-white')}>{categoryLabel(c)}</button>
+                    ))}
+                  </div>
+                </div>
                 <select className="champ" value={it.category} onChange={(e) => set('category', e.target.value)} data-testid="item-category">
-                  <option value="">Choisir…</option>{CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
+                  <option value="">Choisir…</option>{CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}{g.group.startsWith('🚗') && it.category && !CATEGORIES.includes(it.category) ? <option value={it.category}>{it.category}</option> : null}</optgroup>)}
                 </select>
               </Field>
               <Field label="État" info="Peu porté : porté 2 à 3 fois ou une dizaine de fois. Comme neuf : aucune trace d'usure.">

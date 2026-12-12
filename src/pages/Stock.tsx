@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
-import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, STOCK_FILTER_PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
+import { CATEGORY_GROUPS, categoryLabel, ItemStatus, PLATFORMS, STOCK_FILTER_PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
 import { Photo, initials, PlatformLiveStatus, PlatformStats, StatusBadge, AzmiriBadge, SendToBordyButton, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
@@ -61,7 +61,7 @@ export default function Stock() {
           </select>
           <select className="champ" aria-label="Catégorie" value={cat} onChange={(e) => setCat(e.target.value)}>
             <option value="">Toutes catégories</option>
-            {CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c}>{c}</option>)}</optgroup>)}
+            {CATEGORY_GROUPS.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}</optgroup>)}
           </select>
           <select className="champ" aria-label="Emplacement" value={loc} onChange={(e) => setLoc(e.target.value)} data-testid="stock-location">
             <option value="">Tous emplacements</option>

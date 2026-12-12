@@ -8,8 +8,11 @@ import { getAllStatuses, setPlatformStatus, setReception, deleteStatus, ackStatu
 
 const DEFAULT_WEBHOOK = 'https://api2.cursor.sh/automations/webhook/e6b83812-0d55-5b46-ae7a-10f902d71082';
 // Connexion AZMIRI dédiée si les variables sont posées, sinon la config Render déjà en place (BORDY_*).
-const webhookUrl = () => (process.env.AZMIRI_WEBHOOK_URL || process.env.BORDY_WEBHOOK_URL || DEFAULT_WEBHOOK).trim();
-const secret = () => (process.env.AZMIRI_WEBHOOK_SECRET || process.env.BORDY_WEBHOOK_SECRET || '').trim();
+// La routine de publication de Bordy (adresse ci-dessus) est la seule cible des fiches, signée avec BORDY_WEBHOOK_SECRET
+// (comme avant le 09/12 : les variables AZMIRI_* ne détournent plus l'envoi vers une autre adresse ou un autre secret).
+const webhookUrl = () => (process.env.MIMO_WEBHOOK_URL_OVERRIDE || DEFAULT_WEBHOOK).trim(); // l'override ne sert qu'aux tests
+const secretSource = () => (process.env.BORDY_WEBHOOK_SECRET || '').trim() ? 'BORDY' : (process.env.AZMIRI_WEBHOOK_SECRET || '').trim() ? 'AZMIRI' : 'aucun';
+const secret = () => (process.env.BORDY_WEBHOOK_SECRET || process.env.AZMIRI_WEBHOOK_SECRET || '').trim();
 const configuredBlob = () => blobConfigured();
 
 function asJpegBuffer(data) {
@@ -205,6 +208,12 @@ export async function POST(request) {
       externalKey: clean(body.externalKey, 160),
       source: clean(body.source, 40),
     };
+    // Copie privée de la dernière fiche envoyée (lecture par Bordy : GET /api/bordy/sent?id=…), pour ne jamais perdre une fiche.
+    if (event !== 'test' && configuredBlob()) {
+      try { await put('mimo-sent/' + String(payload.id).replace(/[^a-zA-Z0-9_-]/g, '') + '.json', Buffer.from(JSON.stringify(payload)), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); }
+      catch (e) { console.warn('[azmiri] copie de la fiche impossible:', e?.message || e); }
+    }
+    console.log('[azmiri] cible=…' + webhookUrl().slice(-6) + ' secret=' + secretSource() + ' en-tête=X-Azmira-Signature');
     const sent = await signAndPost(payload);
     console.log(`[azmiri] envoi ${event} id=${payload.id} résultat=transmis webhook=${sent.status} essai=${sent.attempt} photos=${photos.length} plateformes=${payload.platforms.join(',') || '-'} run=${sent.runId || '-'} ${Date.now() - started}ms`);
     void cleanupOldPhotos();
@@ -256,6 +265,20 @@ export async function POST_ACK(request) {
   } catch (e) {
     return json(e.status || 500, { error: e.message || 'Confirmation impossible.' });
   }
+}
+
+// Dernière fiche envoyée (copie privée) : réservé à Bordy (jeton Bearer).
+export async function GET_SENT(request) {
+  const auth = bearerCheck(request);
+  if (!auth.ok) return json(401, { error: 'Jeton invalide.' });
+  try {
+    const id = clean(new URL(request.url).searchParams.get('id'), 40).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!id) return json(400, { error: 'id requis.' });
+    const r = await get('mimo-sent/' + id + '.json', { access: 'private' });
+    if (!r || r.statusCode !== 200) return json(404, { error: 'Fiche introuvable.' });
+    const text = await new Response(r.stream).text();
+    return json(200, JSON.parse(text));
+  } catch (e) { return json(500, { error: 'Lecture impossible.' }); }
 }
 
 export async function POST_STATUS(request) {

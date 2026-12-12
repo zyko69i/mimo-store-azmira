@@ -36,6 +36,7 @@ afterEach(() => {
   delete process.env.AZMIRI_WEBHOOK_SECRET;
   delete process.env.BORDY_WEBHOOK_URL;
   delete process.env.BORDY_WEBHOOK_SECRET;
+  delete process.env.MIMO_WEBHOOK_URL_OVERRIDE;
   delete process.env.BORDY_CALLBACK_TOKEN;
 });
 
@@ -63,11 +64,12 @@ describe('POST /api/bordy', () => {
     assert.ok(logs.some((l) => l.includes('résultat=ignoré') && l.includes('aucune-plateforme')));
   });
 
-  it('transmet au webhook AZMIRI (repli BORDY_*) et ne journalise pas le secret', async () => {
+  it('transmet à la routine de Bordy (secret BORDY_*, jamais détourné par AZMIRI_*) et ne journalise pas le secret', async () => {
     process.env.BORDY_WEBHOOK_URL = 'https://bordy.example/hook';
     process.env.AZMIRI_WEBHOOK_URL = 'https://azmiri.example/hook';
-    process.env.BORDY_WEBHOOK_SECRET = 'ancien-secret';
-    process.env.AZMIRI_WEBHOOK_SECRET = SECRET;
+    process.env.MIMO_WEBHOOK_URL_OVERRIDE = 'https://routine.example/hook';
+    process.env.BORDY_WEBHOOK_SECRET = SECRET;
+    process.env.AZMIRI_WEBHOOK_SECRET = 'autre-secret';
     let seen;
     const prev = global.fetch;
     global.fetch = async (url, init) => {
@@ -84,13 +86,14 @@ describe('POST /api/bordy', () => {
       assert.equal(body.forwarded, true);
       assert.equal(body.webhookStatus, 200);
       assert.equal(body.runId, 'run-9');
-      assert.equal(seen.url, 'https://azmiri.example/hook');
+      assert.equal(seen.url, 'https://routine.example/hook');
+      assert.match(logs.join('\n'), /secret=BORDY/);
       assert.match(seen.init.headers['X-Mimo-Signature'], /^t=\d+,v1=[a-f0-9]+$/);
       assert.equal(seen.init.headers['X-Azmira-Signature'], seen.init.headers['X-Mimo-Signature']);
       const joined = logs.join('\n');
       assert.match(joined, /résultat=transmis/);
       assert.equal(joined.includes(SECRET), false);
-      assert.equal(joined.includes('ancien-secret'), false);
+      assert.equal(joined.includes('autre-secret'), false);
     } finally {
       global.fetch = prev;
     }

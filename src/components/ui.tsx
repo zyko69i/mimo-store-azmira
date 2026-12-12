@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState, createContext, useContext, useCallback, InputHTMLAttributes } from 'react';
-import { X, ImageOff, Check, AlertTriangle, Info } from 'lucide-react';
+import { X, ImageOff, Check, AlertTriangle, Info, Send } from 'lucide-react';
+import { sendToBordy } from '../lib/bordySend';
 import { loadPhoto } from '../lib/store';
 import { type MarketplaceId, Item, MARKETPLACES, ACTIVE_MARKETPLACES, PLATFORMS, STATUS_LABEL, ItemStatus, selectedMarketplaces } from '../lib/domain';
 import { useBordyStatus } from '../lib/bordyStatus';
@@ -160,16 +161,44 @@ export function PlatformLiveStatus({ item, compact = false }: { item: Item; comp
 }
 
 
-export function AzmiriBadge({ item, withTime = false, testId }: { item: Item; withTime?: boolean; testId?: string }) {
-  const b = item.bordy;
+/** Pastille d'envoi à Bordy : « Envoi en cours… » (orange), « Envoyé » (bleu), « Reçu par Bordy ✓ » (vert), « Échec – réessayer » (rouge). */
+export function bordyState(b?: Item['bordy']): 'sending' | 'sent' | 'received' | 'error' | null {
   if (!b?.status) return null;
+  // Envoi resté « en cours » plus de 2 minutes (app mise en veille) : présenté comme un échec à réessayer.
+  if (b.status === 'sending' && b.at && Date.now() - Date.parse(b.at) > 2 * 60_000) return 'error';
+  return b.status;
+}
+
+export function AzmiriBadge({ item, withTime = false, testId, onRetry }: { item: Item; withTime?: boolean; testId?: string; onRetry?: () => void }) {
+  const b = item.bordy;
+  const st = bordyState(b);
+  if (!b || !st) return null;
   const time = withTime && b.at ? ' · ' + new Date(b.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-  const cls = b.status === 'received' ? 'pastille bg-sauge text-white' : b.status === 'error' ? 'pastille bg-terre text-white' : 'pastille bg-or-clair text-or-fonce';
-  const label = b.status === 'sending' ? 'Envoi à AZMIRI…'
-    : b.status === 'sent' ? `Message envoyé à AZMIRI${time}`
-    : b.status === 'received' ? `AZMIRI a bien reçu${time}`
-    : 'Envoi à AZMIRI échoué';
-  return <span className={cls} data-testid={testId} title={b.status === 'error' ? (b.error || label) : label}>{label}</span>;
+  const cls = st === 'received' ? 'pastille bg-sauge text-white'
+    : st === 'error' ? 'pastille bg-terre text-white'
+    : st === 'sent' ? 'pastille bg-[#2F6FB5] text-white'
+    : 'pastille bg-or-clair text-or-fonce';
+  const label = st === 'sending' ? 'Envoi en cours…'
+    : st === 'sent' ? 'Envoyé' + time
+    : st === 'received' ? 'Reçu par Bordy ✓' + time
+    : 'Échec – réessayer';
+  const title = st === 'error' ? (b.error || label) : label;
+  if (st === 'error' && onRetry) return <button type="button" className={cls + ' cursor-pointer'} data-testid={testId} title={title} onClick={(e) => { e.stopPropagation(); onRetry(); }}>{label}</button>;
+  return <span className={cls} data-testid={testId} title={title}>{label}</span>;
+}
+
+/** Gros bouton « Envoyer à Bordy » : envoie la fiche (photos + plateformes cochées) au webhook de Bordy. */
+export function SendToBordyButton({ item, big = false, className = '' }: { item: Item; big?: boolean; className?: string }) {
+  const st = bordyState(item.bordy);
+  const sending = st === 'sending';
+  const label = sending ? 'Envoi en cours…' : st === 'error' ? 'Réessayer l’envoi à Bordy' : st ? 'Renvoyer à Bordy' : 'Envoyer à Bordy';
+  return (
+    <button type="button" disabled={sending || !item.title.trim()} data-testid={'send-bordy-' + item.id}
+      className={'btn-encre ' + (big ? 'min-h-[52px] px-5 text-[16px] w-full' : 'btn-sm') + ' ' + className}
+      onClick={(e) => { e.stopPropagation(); void sendToBordy(item.id, item.bordy?.status ? 'fiche.updated' : 'fiche.created', { explicit: true }); }}>
+      <Send size={big ? 20 : 15} /> {label}
+    </button>
+  );
 }
 
 /** Vues et favoris (likes) par plateforme, relevés par AZMIRI : « VI 12 vues · 3 ♥ / LB 5 vues / EB 2 vues ». Rien si aucun relevé. */

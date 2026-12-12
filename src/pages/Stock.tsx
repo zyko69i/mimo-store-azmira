@@ -3,7 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { Search, Plus, LayoutGrid, List } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { CATEGORY_GROUPS, ItemStatus, PLATFORMS, STOCK_FILTER_PLATFORMS, eur, itemMarginPct, norm, staleInfo, todayISO, Item, onlineSince, daysBetween, selectedMarketplaces, sourceLabel } from '../lib/domain';
-import { Photo, initials, PlatformLiveStatus, PlatformStats, StatusBadge, AzmiriBadge, Empty, Segmented } from '../components/ui';
+import { Photo, initials, PlatformLiveStatus, PlatformStats, StatusBadge, AzmiriBadge, SendToBordyButton, Empty, Segmented } from '../components/ui';
 import SellModal from '../components/SellModal';
 
 type F = 'tous' | 'stock' | 'en_ligne' | 'vendu' | 'brouillon';
@@ -104,6 +104,7 @@ export default function Stock() {
                   </div>
                 </button>
                 <div className="mt-auto px-3 pb-3 space-y-2">
+                  <SendToBordyButton item={i} className="w-full" />
                   <div className="flex items-baseline justify-between"><span className="text-[18px] font-semibold num">{eur(i.price)}</span><span className="text-[12px] text-gris num">marge {Math.round(itemMarginPct(i))} %</span></div>
                   <div className="flex items-center justify-between gap-2">
                     <PlatformLiveStatus item={i} compact />
@@ -128,7 +129,7 @@ export default function Stock() {
                   <td className="p-3"><button className="flex items-center gap-3 text-left" onClick={() => navigate('/article/' + i.id)}><Photo id={i.photos[0]} alt="" fallback={initials(i)} className="h-10 w-10 rounded shrink-0" /><span><span className="block font-medium">{i.title}</span><span className="text-[12px] text-gris num">{i.ref}{i.brand ? ' · ' + i.brand : ''}</span>{i.sku && <span className="block text-[11px] text-gris/80 num">{i.sku}</span>}{i.source && <span className="block text-[11px] font-semibold text-or-fonce">{sourceLabel(i.source)}</span>}</span></button></td>
                   <td className="p-3"><StatusBadge s={i.status} /><div className="mt-1"><AzmiriBadge item={i} /></div></td><td className="p-3"><PlatformLiveStatus item={i} compact /></td>
                   <td className="p-3 text-right num text-gris">{eur(i.buyPrice)}</td><td className="p-3 text-right num font-semibold">{eur(i.price)}</td><td className="p-3 text-gris">{i.location || '—'}</td>
-                  <td className="p-3 text-right">{i.status !== 'vendu' && <button className="btn-ligne btn-sm" onClick={() => setSelling(i)}>Vendu</button>}</td>
+                  <td className="p-3 text-right"><div className="flex items-center justify-end gap-2"><SendToBordyButton item={i} />{i.status !== 'vendu' && <button className="btn-ligne btn-sm" onClick={() => setSelling(i)}>Vendu</button>}</div></td>
                 </tr>
               ))}
             </tbody>

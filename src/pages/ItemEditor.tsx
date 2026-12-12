@@ -5,7 +5,7 @@ import { Camera, RotateCcw, RotateCw, Trash2, Star, Sparkles, Copy, PenLine, QrC
 import { useStore, upsert, remove, getState, savePhoto, fileToJpeg, rotateDataUrl, loadPhoto, deletePhoto, updateSettings } from '../lib/store';
 import { blankItem, CATEGORY_GROUPS, CONDITIONS, PLATFORMS, MARKETPLACES, Item, eur, eur2, offlinePriceHint, todayISO, uid, nextRef, STATUS_LABEL, ItemStatus, fdate, PlatformId, MarketplaceId, selectedMarketplaces, withSku, generateSku, typicalWeight, locationOptions, WEIGHTS, syncPlatformPrices, sourceLabel } from '../lib/domain';
 import { api } from '../lib/listing';
-import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, AzmiriBadge, InfoTip, NumInput, copyText } from '../components/ui';
+import { Field, Photo, initials, useConfirm, useToast, Modal, PlatformLiveStatus, AzmiriBadge, bordyState, InfoTip, NumInput, copyText } from '../components/ui';
 import { sendToBordy } from '../lib/bordySend';
 import SellModal from '../components/SellModal';
 import { PhotoViewer } from '../components/PhotoViewer';
@@ -306,7 +306,7 @@ export default function ItemEditor({ id }: { id: string }) {
 
           <section className="carte p-5">
             <h2 className="text-[16px] font-semibold">Plateformes</h2>
-            <p className="text-[13px] text-gris mt-1">Coche Vinted, Leboncoin ou eBay, puis appuie sur « Envoyer à AZMIRI ». L’indicateur passe à « En attente », puis « En ligne » ou « Pas en ligne ».</p>
+            <p className="text-[13px] text-gris mt-1">Coche Vinted, Leboncoin ou eBay, puis appuie sur « Envoyer à Bordy ». L’indicateur passe à « En attente », puis « En ligne » ou « Pas en ligne ».</p>
             <ul className="mt-3 space-y-2">
               {MARKETPLACES.map((p) => {
                 const on = selectedMarketplaces(it).includes(p.id);
@@ -376,12 +376,12 @@ export default function ItemEditor({ id }: { id: string }) {
       </div>
 
       <section className="carte p-5 space-y-3" data-testid="azmiri-section">
-        <h2 className="text-[16px] font-semibold">AZMIRI<InfoTip text="AZMIRI publie la fiche sur les plateformes cochées. « Message envoyé » veut dire que le serveur a bien transmis. « AZMIRI a bien reçu » arrive ensuite, quand AZMIRI confirme." /></h2>
-        <p className="text-[13px] text-gris">Enregistre la fiche, coche au moins une plateforme, puis envoie-la à AZMIRI. Rien n’est confirmé tant que l’envoi n’est pas vraiment parti.</p>
+        <h2 className="text-[16px] font-semibold">Bordy<InfoTip text="Bordy publie la fiche sur les plateformes cochées. « Envoyé » veut dire que le serveur a bien transmis la fiche. « Reçu par Bordy ✓ » arrive ensuite, quand Bordy confirme. « Échec – réessayer » : touche la pastille ou le bouton pour renvoyer." /></h2>
+        <p className="text-[13px] text-gris">Enregistre la fiche, coche au moins une plateforme, puis envoie-la à Bordy. Rien n’est confirmé tant que l’envoi n’est pas vraiment parti.</p>
         <div className="flex flex-wrap items-center gap-2">
-          {bordy?.status ? <AzmiriBadge item={{ ...it, bordy }} withTime testId="azmiri-status" /> : !it.source ? <span className="text-[13px] text-gris">Pas encore envoyé.</span> : <span className="pastille bg-or-clair text-or-fonce" data-testid="item-source">{sourceLabel(it.source)}{it.externalKey ? ' · ' + it.externalKey : ''}</span>}
-          <button className="btn-encre btn-sm" type="button" disabled={!it.title.trim() || bordy?.status === 'sending'} onClick={sendAzmiri} data-testid="send-azmiri">
-            <Send size={15} /> Envoyer à AZMIRI
+          {bordy?.status ? <AzmiriBadge item={{ ...it, bordy }} withTime testId="azmiri-status" onRetry={sendAzmiri} /> : !it.source ? <span className="text-[13px] text-gris">Pas encore envoyé.</span> : <span className="pastille bg-or-clair text-or-fonce" data-testid="item-source">{sourceLabel(it.source)}{it.externalKey ? ' · ' + it.externalKey : ''}</span>}
+          <button className="btn-encre min-h-[52px] w-full px-5 text-[16px]" type="button" disabled={!it.title.trim() || bordyState(bordy) === 'sending'} onClick={sendAzmiri} data-testid="send-azmiri">
+            <Send size={20} /> {bordyState(bordy) === 'error' ? 'Réessayer l’envoi à Bordy' : bordy?.status ? 'Renvoyer à Bordy' : 'Envoyer à Bordy'}
           </button>
         </div>
         {bordy?.status === 'error' && <p className="text-[13px] text-terre" data-testid="azmiri-error">{bordy.error}{bordy.nextRetryAt ? ` Nouvel essai automatique vers ${new Date(bordy.nextRetryAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}</p>}
